@@ -35,9 +35,7 @@ export function mountEntrypoints() {
             node('b',{},'词汇快捷替换'),
             node('div',{class:'inline-drawer-icon fa-solid fa-circle-chevron-down down'}));
         const content=node('div',{class:'inline-drawer-content'},
-            button('打开词库管理',()=>openManager()),
-            node('small',{},'v1.2.10 · 开发测试版 · 词库 · 条件规则 · 保护词'),
-            node('small',{},'也可从聊天输入区旁的魔法棒打开词库管理。'));
+            button('打开词库管理',()=>openManager()));
         host.append(node('div',{id:'wr-settings',class:'wr-settings'},node('div',{class:'inline-drawer'},header,content)));
     }
     const menu=document.getElementById('extensionsMenu');
