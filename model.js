@@ -16,6 +16,20 @@ export function syncGroups(s){
     for(const g of s.protectionGroups??[])g.enabled=g.terms.some(r=>r.enabled!==false);
     s.exceptions=protectionTerms(s,'all');
 }
+export function categoryDependents(s,key,categoryId){
+    if(!['groups','ruleGroups','protectionGroups'].includes(key))throw new Error('未知的分类类型。');
+    if(key==='protectionGroups')return [];
+    return s.protectionGroups.filter(g=>g.targets.length===1&&g.targets.includes(categoryId));
+}
+export function removeCategory(s,key,categoryId){
+    const dependents=categoryDependents(s,key,categoryId);
+    if(!s[key].some(g=>g.id===categoryId))throw new Error('分类已不存在，请刷新后重试。');
+    if(key!=='protectionGroups')for(const group of s.protectionGroups){
+        group.targets=group.targets.filter(id=>id!==categoryId);
+        if(!group.targets.length)group.targets=['all'];
+    }
+    s[key]=s[key].filter(g=>g.id!==categoryId);syncGroups(s);return dependents;
+}
 export function protectionTerms(s,target='all'){
     if(!s.protectionGroups)return s.exceptions??[];
     return [...new Set(s.protectionGroups.filter(g=>g.enabled&&g.targets.some(t=>t==='all'||t===target)).flatMap(g=>g.terms.filter(r=>r.enabled).map(r=>r.text)))];
