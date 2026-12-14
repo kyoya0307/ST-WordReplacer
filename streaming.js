@@ -1,6 +1,7 @@
 // 用途：流式正文实时更新。
 // Streaming events precede ST's DOM write. Observe the active reply as well as
-// tokens, and coalesce updates without postponing them until generation ends.
+// tokens. Apply each mutation batch before the next paint; the timer is only
+// a fallback for hosts without DOM observation or tokens without DOM writes.
 export function installStreamingDisplay(getContext,{patch,onError=console.error,interval=40}={}){
     const context=getContext(),types=context.eventTypes??context.event_types??{};
     const streamEvent=types.STREAM_TOKEN_RECEIVED??types.SMOOTH_STREAM_TOKEN_RECEIVED;
@@ -41,6 +42,10 @@ export function installStreamingDisplay(getContext,{patch,onError=console.error,
                 for(const root of node.querySelectorAll?.('.mes_text')??[])queueElement(root);
             }
         }
+        // Waiting another 40ms exposes raw text for several frames on each
+        // token. MutationObserver already batches writes in a microtask, so
+        // patch now, with our own writes disconnected in flush().
+        if(pending.size)flush();
     });
     context.eventSource.on(streamEvent,()=>{
         const ctx=getContext(),processor=ctx.streamingProcessor;
