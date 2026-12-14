@@ -10,6 +10,9 @@ export const FILTER_EXAMPLES={
     excludes:['例如：关键词“苹果”，保留词“品牌”','这个品牌叫苹果。 → 保留；桌上有苹果。 → 命中。'],
 };
 export const BOUNDARIES={any:'任意位置',han:'两侧为非汉字边界',separated:'两侧为标点、空白或文本边缘'};
+export const PROTECTION_FILTERS=['exceptBefore','exceptAfter','excludes'];
+export const filterEnabled=(filters,key)=>!filters?.disabled?.includes(key);
+const activeFilters=filters=>filters?.disabled?.length?{...filters,...Object.fromEntries(filters.disabled.map(key=>[key,[]]))}:filters;
 export function validateFilters(value){
     if(value===undefined)return undefined;
     if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('补充条件格式有误。');
@@ -19,6 +22,10 @@ export function validateFilters(value){
     if(value.maxClauses!==undefined){if(!Number.isInteger(value.maxClauses)||value.maxClauses<0||value.maxClauses>50)throw new Error('涉及分句数范围为 0～50；0 表示不限。');if(value.maxClauses)out.maxClauses=value.maxClauses;}
     if(value.ordered!==undefined&&typeof value.ordered!=='boolean')throw new Error('关键词顺序条件应为开关。');
     if(value.ordered)out.ordered=true;
+    if(value.disabled!==undefined){
+        if(!Array.isArray(value.disabled)||value.disabled.some(key=>!PROTECTION_FILTERS.includes(key)))throw new Error('保护条件开关格式不正确。');
+        if(value.disabled.length)out.disabled=[...new Set(value.disabled)];
+    }
     for(const key of Object.keys(FILTER_FIELDS)){
         const rows=value[key]??[];
         if(!Array.isArray(rows)||rows.length>500||rows.some(x=>typeof x!=='string'||!x.trim()||x.length>2000||/[\r\n]/.test(x)))throw new Error(`${FILTER_FIELDS[key]}：每行一项，每项 1～2000 字，最多 500 项。`);
@@ -35,6 +42,7 @@ export function contextRange(input,hit,scope='sentence'){
 }
 export function filterReason(input,hit,filters){
     if(!filters)return '';
+    filters=activeFilters(filters);
     const before=input.slice(0,hit.start),after=input.slice(hit.end);
     // Only inspect adjacent code points; do not split the entire message into
     // characters or sentences for a simple prefix/suffix condition.
@@ -68,6 +76,7 @@ export function filterReason(input,hit,filters){
 }
 export function filterExplanation(input,hit,filters,reason){
     if(!reason||!filters)return reason;
+    filters=activeFilters(filters);
     const before=input.slice(0,hit.start),after=input.slice(hit.end),range=contextRange(input,hit,filters.scope),part=input.slice(range.start,range.end);
     for(const [key,test]of [['exceptBefore',s=>before.endsWith(s)],['exceptAfter',s=>after.startsWith(s)],['excludes',s=>part.includes(s)]]){
         const value=filters[key]?.find(test);if(value)return `${reason}：${FILTER_FIELDS[key]}“${value}”`;
@@ -112,7 +121,7 @@ export function expandMatches(input,hits,scope){
     return spans;
 }
 export function compatibleFilters(first,second){
-    const a=first??{},b=second??{};
+    const a=activeFilters(first)??{},b=activeFilters(second)??{};
     for(const [required,except,method]of [['before','exceptBefore','endsWith'],['after','exceptAfter','startsWith']]){
         const left=a[required]??[],right=b[required]??[],excluded=[...a[except]??[],...b[except]??[]];let choices;
         if(left.length&&right.length)choices=left.flatMap(x=>right.flatMap(y=>x[method](y)?[x]:y[method](x)?[y]:[]));
