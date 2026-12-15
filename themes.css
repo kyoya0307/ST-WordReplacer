@@ -1,116 +1,163 @@
-/* 用途：主题色板。组件布局、状态和交互统一由 style.css 定义。 */
+/* 用途：主题色板（基于 Radix 12 级色阶 + 低饱和克制重点色）。组件布局、状态和交互统一由 style.css 定义。 */
 #wr-manager {
     color-scheme: dark;
-    --wr-bg: var(--SmartThemeBlurTintColor, #1a1d24);
-    --wr-fg: var(--SmartThemeBodyColor, #eceff4);
-    --wr-border: var(--SmartThemeBorderColor, #4c566a);
-    --wr-accent: var(--SmartThemeQuoteColor, #88a4c7);
-    --wr-on-accent: var(--wr-bg);
+    --wr-bg: var(--SmartThemeBlurTintColor, #141518);
+    --wr-fg: var(--SmartThemeBodyColor, #edeef0);
+    --wr-heading: var(--wr-fg);
+    --wr-border: var(--SmartThemeBorderColor, #43484e);
+    --wr-accent: var(--SmartThemeQuoteColor, #6c8eb5);
+    --wr-accent-hover: color-mix(in srgb, var(--wr-accent) 86%, var(--wr-fg));
+    --wr-on-accent: #f8fafc;
     --wr-muted: color-mix(in srgb, var(--wr-fg) 62%, var(--wr-bg));
-    --wr-tint: color-mix(in srgb, var(--wr-accent) 16%, transparent);
+    --wr-placeholder: color-mix(in srgb, var(--wr-fg) 38%, var(--wr-bg));
+    --wr-tint: color-mix(in srgb, var(--wr-accent) 15%, transparent);
     --wr-surface: color-mix(in srgb, var(--wr-fg) 4%, var(--wr-bg));
-    --wr-sidebar-bg: color-mix(in srgb, #000 16%, var(--wr-bg));
-    --wr-input: color-mix(in srgb, #000 22%, var(--wr-bg));
-    --wr-line: color-mix(in srgb, var(--wr-border) 38%, transparent);
-    --wr-warn: #e0b872;
-    --wr-warn-bg: color-mix(in srgb, #e0b872 15%, transparent);
-    --wr-error: #e58d9c;
-    --wr-error-bg: color-mix(in srgb, #e58d9c 14%, transparent);
+    --wr-sidebar-bg: color-mix(in srgb, #000 18%, var(--wr-bg));
+    --wr-input: color-mix(in srgb, #000 24%, var(--wr-bg));
+    --wr-button: color-mix(in srgb, var(--wr-fg) 6%, var(--wr-bg));
+    --wr-button-hover: color-mix(in srgb, var(--wr-fg) 11%, var(--wr-bg));
+    --wr-line: color-mix(in srgb, var(--wr-border) 42%, transparent);
+    --wr-warn: #d8b574;
+    --wr-warn-bg: color-mix(in srgb, #d8b574 13%, transparent);
+    --wr-warn-border: color-mix(in srgb, #d8b574 34%, transparent);
+    --wr-error: #d98c99;
+    --wr-error-bg: color-mix(in srgb, #d98c99 13%, transparent);
+    --wr-error-border: color-mix(in srgb, #d98c99 34%, transparent);
 }
 
+/* 深黑：Radix Slate Dark (1~12) + 低饱和钢蓝重点色 */
 #wr-manager[data-theme=black] {
     color-scheme: dark;
-    --wr-bg: #16181d;
-    --wr-surface: #1e2128;
-    --wr-sidebar-bg: #121418;
-    --wr-input: #14161b;
-    --wr-fg: #e6e9ef;
-    --wr-muted: #8b94a5;
-    --wr-border: #3a4252;
-    --wr-line: rgba(255, 255, 255, 0.08);
-    --wr-accent: #7aa2d4;
-    --wr-on-accent: #0f1318;
-    --wr-tint: rgba(122, 162, 212, 0.14);
-    --wr-warn: #e2b870;
-    --wr-warn-bg: rgba(226, 184, 112, 0.13);
-    --wr-error: #e58a98;
-    --wr-error-bg: rgba(229, 138, 152, 0.13);
+    --wr-bg: #111113;
+    --wr-sidebar-bg: #18191b;
+    --wr-surface: #18191b;
+    --wr-input: #111113;
+    --wr-button: #212225;
+    --wr-button-hover: #272a2d;
+    --wr-line: #2e3135;
+    --wr-border: #43484e;
+    --wr-fg: #e2e4e8;
+    --wr-heading: #edeef0;
+    --wr-muted: #9da2ab;
+    --wr-placeholder: #626770;
+    --wr-accent: #0090ff;
+    --wr-accent-hover: #3b9eff;
+    --wr-on-accent: #ffffff;
+    --wr-tint: rgba(0, 144, 255, 0.15);
+    --wr-warn: #ffca16;
+    --wr-warn-bg: rgba(255, 202, 22, 0.12);
+    --wr-warn-border: rgba(255, 202, 22, 0.30);
+    --wr-error: #ff949d;
+    --wr-error-bg: rgba(255, 148, 157, 0.13);
+    --wr-error-border: rgba(255, 148, 157, 0.30);
 }
 
+/* 浅白：Radix Slate Light (1~12) + 低饱和雾蓝重点色 */
 #wr-manager[data-theme=white] {
     color-scheme: light;
-    --wr-bg: #f6f7f9;
-    --wr-surface: #ffffff;
-    --wr-sidebar-bg: #eef0f4;
+    --wr-bg: #fcfcfd;
+    --wr-sidebar-bg: #f4f5f7;
+    --wr-surface: #f9f9fb;
     --wr-input: #ffffff;
-    --wr-fg: #1d232b;
-    --wr-muted: #626c7a;
-    --wr-border: #cbd2dc;
-    --wr-line: rgba(29, 35, 43, 0.09);
-    --wr-accent: #3d6382;
+    --wr-button: #f0f0f3;
+    --wr-button-hover: #e8e8ec;
+    --wr-line: #e0e1e6;
+    --wr-border: #cdced6;
+    --wr-fg: #2b3036;
+    --wr-heading: #1c2024;
+    --wr-muted: #60646c;
+    --wr-placeholder: #9fa3ad;
+    --wr-accent: #2874c5;
+    --wr-accent-hover: #1e62ad;
     --wr-on-accent: #ffffff;
-    --wr-tint: rgba(61, 99, 130, 0.10);
-    --wr-warn: #945d1f;
-    --wr-warn-bg: rgba(148, 93, 31, 0.10);
-    --wr-error: #b53b4e;
-    --wr-error-bg: rgba(181, 59, 78, 0.10);
+    --wr-tint: rgba(40, 116, 197, 0.11);
+    --wr-warn: #99692b;
+    --wr-warn-bg: rgba(180, 128, 52, 0.10);
+    --wr-warn-border: rgba(180, 128, 52, 0.28);
+    --wr-error: #ad495d;
+    --wr-error-bg: rgba(173, 73, 93, 0.09);
+    --wr-error-border: rgba(173, 73, 93, 0.26);
 }
 
+/* 米黄：Radix Sand Light (1~12) + 低饱和暖棕重点色 */
 #wr-manager[data-theme=beige] {
     color-scheme: light;
-    --wr-bg: #f3ede2;
-    --wr-surface: #fbf8f2;
-    --wr-sidebar-bg: #eae2d3;
+    --wr-bg: #fdfcfa;
+    --wr-sidebar-bg: #f4f2ed;
+    --wr-surface: #f9f8f5;
     --wr-input: #ffffff;
-    --wr-fg: #3b342b;
-    --wr-muted: #746858;
-    --wr-border: #c5b8a2;
-    --wr-line: rgba(59, 52, 43, 0.10);
-    --wr-accent: #7a5c38;
-    --wr-on-accent: #fbf8f2;
-    --wr-tint: rgba(122, 92, 56, 0.11);
-    --wr-warn: #8c521e;
-    --wr-warn-bg: rgba(140, 82, 30, 0.10);
-    --wr-error: #a63d46;
-    --wr-error-bg: rgba(166, 61, 70, 0.10);
+    --wr-button: #f0eee9;
+    --wr-button-hover: #e7e5df;
+    --wr-line: #e2e0da;
+    --wr-border: #cfcdc6;
+    --wr-fg: #33312b;
+    --wr-heading: #21201c;
+    --wr-muted: #66635c;
+    --wr-placeholder: #a39f96;
+    --wr-accent: #a8682c;
+    --wr-accent-hover: #8f5621;
+    --wr-on-accent: #ffffff;
+    --wr-tint: rgba(168, 104, 44, 0.13);
+    --wr-warn: #ab6400;
+    --wr-warn-bg: #fff7c2;
+    --wr-warn-border: #e9c162;
+    --wr-error: #cb1d63;
+    --wr-error-bg: #ffe9f0;
+    --wr-error-border: #eaacc0;
 }
 
+/* 浅粉：Radix Mauve Light (1~12) + 低饱和烟粉紫重点色 */
 #wr-manager[data-theme=pink] {
     color-scheme: light;
-    --wr-bg: #f6eff3;
-    --wr-surface: #fcf9fb;
-    --wr-sidebar-bg: #ede3e9;
+    --wr-bg: #fdfcfd;
+    --wr-sidebar-bg: #f5f1f6;
+    --wr-surface: #faf8fb;
     --wr-input: #ffffff;
-    --wr-fg: #3f2f37;
-    --wr-muted: #77606b;
-    --wr-border: #cbb6c1;
-    --wr-line: rgba(63, 47, 55, 0.09);
-    --wr-accent: #855269;
-    --wr-on-accent: #ffffff;
-    --wr-tint: rgba(133, 82, 105, 0.11);
-    --wr-warn: #8c552d;
-    --wr-warn-bg: rgba(140, 85, 45, 0.10);
-    --wr-error: #a83c54;
-    --wr-error-bg: rgba(168, 60, 84, 0.10);
+    --wr-button: #f2eef4;
+    --wr-button-hover: #eae5ee;
+    --wr-line: #e3dde7;
+    --wr-border: #d0c8d6;
+    --wr-fg: #312c36;
+    --wr-heading: #211f26;
+    --wr-muted: #686370;
+    --wr-placeholder: #a49eac;
+    --wr-accent: #d3b4ed;
+    --wr-accent-hover: #be93e4;
+    --wr-on-accent: #211f26;
+    --wr-tint: #f7edfe;
+    --wr-warn: #94652d;
+    --wr-warn-bg: rgba(168, 118, 52, 0.10);
+    --wr-warn-border: rgba(168, 118, 52, 0.28);
+    --wr-error: #a84b62;
+    --wr-error-bg: rgba(168, 75, 98, 0.09);
+    --wr-error-border: rgba(168, 75, 98, 0.26);
 }
 
+/* 浅绿：Radix Sage Light (1~12) + 低饱和灰绿重点色 */
 #wr-manager[data-theme=green] {
     color-scheme: light;
-    --wr-bg: #edf3ef;
-    --wr-surface: #f8fbf9;
-    --wr-sidebar-bg: #e2ebe5;
+    --wr-bg: #fbfdfc;
+    --wr-sidebar-bg: #f1f5f3;
+    --wr-surface: #f7faf8;
     --wr-input: #ffffff;
-    --wr-fg: #27382e;
-    --wr-muted: #586e60;
-    --wr-border: #aec1b4;
-    --wr-line: rgba(39, 56, 46, 0.09);
-    --wr-accent: #38664c;
-    --wr-on-accent: #ffffff;
-    --wr-tint: rgba(56, 102, 76, 0.11);
-    --wr-warn: #845828;
-    --wr-warn-bg: rgba(132, 88, 40, 0.10);
-    --wr-error: #a63e4a;
-    --wr-error-bg: rgba(166, 62, 74, 0.10);
+    --wr-button: #edf2ef;
+    --wr-button-hover: #e4ebe7;
+    --wr-line: #dce3df;
+    --wr-border: #c8d2cc;
+    --wr-fg: #26302b;
+    --wr-heading: #1a211e;
+    --wr-muted: #5d6862;
+    --wr-placeholder: #99a49e;
+    --wr-accent: #92ceac;
+    --wr-accent-hover: #5bb98b;
+    --wr-on-accent: #1a211e;
+    --wr-tint: #e6f7ed;
+    --wr-warn: #8f652c;
+    --wr-warn-bg: rgba(162, 118, 52, 0.10);
+    --wr-warn-border: rgba(162, 118, 52, 0.28);
+    --wr-error: #a44d59;
+    --wr-error-bg: rgba(164, 77, 89, 0.09);
+    --wr-error-border: rgba(164, 77, 89, 0.26);
 }
 
 #wr-manager:not([data-theme=st]) {

@@ -21,7 +21,7 @@ export function download(name,data){
 }
 export class Manager{
     constructor(app){
-        this.app=app;this.tab='词库';this.view='';this.selected={};this.search='';this.selection=new Set();this.clipboard=null;this.selecting=false;this.page=0;this.draft=null;this.wordDrafts=new Map();this.protectionMode='terms';this.conditionMode='presets';this.conditionPreset='keywords';this.diagnosticMode='test';this.testOrigin=null;this.places=new Map();this.tabSearch=new Map();
+        this.app=app;this.tab='词库';this.view='';this.selected={};this.search='';this.selection=new Set();this.clipboard=null;this.selecting=false;this.page=0;this.draft=null;this.wordDrafts=new Map();this.protectionMode='terms';this.conditionMode='categories';this.conditionPreset='keywords';this.diagnosticMode='test';this.protectionFilter='';this.testOrigin=null;this.places=new Map();this.tabSearch=new Map();
         this.dialog=node('dialog',{id:'wr-manager',class:'wr-dialog','aria-label':'词汇快捷替换'});this.pane=node('div',{class:'wr-shell'});this.dialog.append(this.pane);document.body.append(this.dialog);
         this.dialog.addEventListener('click',e=>{this.pane.querySelectorAll('.wr-item-menu[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false;});});
         this.dialog.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const menu=this.pane.querySelector('.wr-item-menu[open]');if(menu){e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector('summary').focus();}});
@@ -54,9 +54,16 @@ export class Manager{
     stateToggle(label,value,change){return this.switchControl(label,value,change,{state:true});}
 
     protectionControls(r,onChange=()=>{this.save('保护状态已更新');this.refreshContextGuides();}){
-        const context=r.kind==='context',key=context?'safeContext':'respectProtection';
-        if(context&&!CONTEXT_SAFETY[r.template])return node('small',{},'手动保护词生效；可在补充条件中设置保留词。');
-        return node('section',{class:'wr-protection-controls','aria-label':'本条规则的保护开关',title:context?'关闭后不再判断本规则的正常用法；手动保护词仍生效。':'关闭后本条清理可覆盖保护词、书名和代码范围。'},this.stateToggle(context?'正常用法保护':'保护词与范围保护',r[key]!==false,value=>{r[key]=value;onChange();}));
+        const context=r.kind==='context';
+        if(context){
+            if(!CONTEXT_SAFETY[r.template])return node('small',{},'手动保护词生效；可在补充条件中设置保留词。');
+            return node('section',{class:'wr-protection-controls','aria-label':'本条规则的保护开关',title:'关闭后不再判断本规则的正常用法；手动保护词仍生效。'},this.stateToggle('正常用法保护',r.safeContext!==false,value=>{r.safeContext=value;onChange();}));
+        }
+        const respect=r.respectProtection!==false;
+        const seg=node('div',{class:'wr-priority-seg',role:'group','aria-label':'冲突优先级'},
+            this.btn('保护词优先',()=>{if(r.respectProtection!==false)return;r.respectProtection=true;onChange();},{'aria-pressed':String(respect),class:`wr-button menu_button ${respect?'wr-active':''}`}),
+            this.btn('强制清理优先',()=>{if(r.respectProtection===false)return;r.respectProtection=false;onChange();},{'aria-pressed':String(!respect),class:`wr-button menu_button ${!respect?'wr-active':''}`}));
+        return node('section',{class:'wr-protection-controls wr-priority-row','aria-label':'本条规则的冲突优先级',title:respect?'遇到保护词、书名或代码块时自动保留（默认）':'无视保护词与范围保护，强制执行本条清理'},node('span',{class:'wr-priority-label'},'优先级'),seg);
     }
     select(value,label,options,fn){return node('select',{class:'text_pole','aria-label':label,onchange:this.safe(e=>fn(e.target.value))},...Object.entries(options).map(([v,t])=>node('option',{value:v,selected:value===v},t)));}
     label(title,control,help=''){return node('label',{class:'wr-field'},node('span',{},title),control,help?node('small',{},help):null);}
@@ -114,11 +121,11 @@ export class Manager{
         chrome.append(node('header',{class:'wr-top'},node('div',{class:'wr-title'},node('strong',{},'词汇快捷替换')),
             node('div',{class:'wr-top-actions'},master,this.themePicker(),this.btn('×',()=>this.closeDialog(),{class:'wr-button menu_button wr-close','aria-label':'关闭管理窗口',title:'关闭'}))));
         const conflicts=this.conflictCount();
-        chrome.append(node('nav',{class:'wr-tabs','aria-label':'管理页面'},...['词库','条件规则','保护词','测试与诊断','设置'].map(name=>{
+        chrome.append(node('nav',{class:'wr-tabs','aria-label':'管理页面'},...['词库','条件规则','保护词','测试','设置'].map(name=>{
             const tabBtn=this.btn(name,()=>{
-                this.navigate(()=>{this.tabSearch.set(this.tab,this.search);if(name==='测试与诊断')this.captureTestOrigin();this.tab=name;if(name==='条件规则'&&this.conditionPreset==='context')this.conditionPreset='keywords';this.view='';this.search=name==='测试与诊断'?'':this.tabSearch.get(name)??'';});
+                this.navigate(()=>{this.tabSearch.set(this.tab,this.search);if(name==='测试')this.captureTestOrigin();this.tab=name;if(name==='条件规则'&&this.conditionPreset==='context')this.conditionPreset='keywords';this.view='';this.search=name==='测试'?'':this.tabSearch.get(name)??'';});
             },{'aria-current':this.tab===name?'page':'false',class:`menu_button wr-button ${this.tab===name?'wr-active':''}`});
-            if(name==='测试与诊断'&&conflicts>0)tabBtn.append(node('span',{class:'wr-tab-badge',title:`发现 ${conflicts} 项冲突`},String(conflicts)));
+            if(name==='测试'&&conflicts>0)tabBtn.append(node('span',{class:'wr-tab-badge',title:`发现 ${conflicts} 项冲突`},String(conflicts)));
             return tabBtn;
         })));
         this.renderSearchBar(chrome);
@@ -130,11 +137,9 @@ export class Manager{
             clearTimeout(this.flashTimer);this.flashTimer=setTimeout(()=>{if(this.toast)this.toast.hidden=true;},1800);
         }
         if(this.search.trim()){this.renderSearch();return;}
-        if(this.view){this.body.append(node('header',{class:'wr-page-head'},this.btn('‹ 返回'+this.tab,()=>this.navigate(()=>{this.view='';this.search=this.returnSearch??'';}),{class:'wr-button menu_button wr-ghost'}),node('h3',{},this.view)));if(this.view==='测试效果')this.renderTest(this.body);if(this.view==='导入与导出')this.renderBackup(this.body);return;}
-        if(this.tab==='测试与诊断'){this.renderDiagnostics(conflicts);return;}
-        if(this.tab==='保护词')this.renderProtectionTabs();
+        if(this.view){this.body.append(node('header',{class:'wr-page-head'},this.btn('← 返回'+this.tab,()=>this.navigate(()=>{this.view='';this.search=this.returnSearch??'';}),{class:'wr-button menu_button'})));if(this.view==='测试效果')this.renderTest(this.body);if(this.view==='导入与导出')this.renderBackup(this.body);return;}
+        if(this.tab==='测试'){this.renderDiagnostics(conflicts);return;}
         if(this.tab==='设置'){this.renderSettings();return;}
-        if((this.tab==='条件规则'&&this.conditionMode==='presets')||(this.tab==='保护词'&&this.protectionMode==='rules')){this.renderTriggerPresets();return;}
         this.categoryLayout();
     }
     conflictCount(){
@@ -165,20 +170,25 @@ export class Manager{
     }
 
     captureTestOrigin(){
-        if(this.tab==='测试与诊断')return;
+        if(this.tab==='测试')return;
         this.testOrigin={tab:this.tab,presetView:(this.tab==='条件规则'&&this.conditionMode==='presets')||(this.tab==='保护词'&&this.protectionMode==='rules'),preset:this.conditionPreset,groupId:['词库','条件规则','保护词'].includes(this.tab)?this.current()?.id:null};
     }
-    showView(view){if(view==='测试效果'||view==='测试与诊断'){this.navigate(()=>{this.captureTestOrigin();this.tab='测试与诊断';this.diagnosticMode='test';this.view='';this.search='';});return;}if(this.view===view)return;this.navigate(()=>{this.returnSearch=this.search;this.view=view;this.search='';});}
+    showView(view){if(view==='测试效果'||view==='测试'){this.navigate(()=>{this.captureTestOrigin();this.tab='测试';this.diagnosticMode='test';this.view='';this.search='';});return;}if(this.view===view)return;this.navigate(()=>{this.returnSearch=this.search;this.view=view;this.search='';});}
     renderSearchBar(chrome){
-        if(this.tab==='测试与诊断'||this.view)return;
+        if(!['词库','条件规则','保护词'].includes(this.tab)||this.view)return;
         const input=this.field(this.search,'全局搜索：原词、替换词、规则、保护词',value=>{
             if(!this.confirmLeave()){input.value=this.search;return;}this.draft=null;this.rememberPlace();this.search=value;this.page=0;this.selection.clear();this.selecting=false;
             clear.hidden=!value;
             if(value.trim()){this.updateStates=null;this.updateTest=null;this.renderSearch();}
             else this.clearSearch();
-        },{type:'search','aria-controls':'wr-global-results',autocomplete:'off',placeholder:'搜索词库、规则和保护词'});
+        },{type:'search','aria-controls':'wr-global-results',autocomplete:'off',placeholder:'搜索词条、规则或保护词…'});
+        const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','2');icon.setAttribute('aria-hidden','true');icon.setAttribute('class','wr-search-icon');
+        const c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('cx','11');c.setAttribute('cy','11');c.setAttribute('r','7');
+        const l=document.createElementNS('http://www.w3.org/2000/svg','path');l.setAttribute('d','m20 20-3.5-3.5');l.setAttribute('stroke-linecap','round');
+        icon.append(c,l);
         const clear=this.btn('清空',()=>this.clearSearch(),{hidden:!this.search,'aria-label':'清空全局搜索',class:'wr-button menu_button wr-ghost'});
-        chrome.append(node('section',{class:'wr-global-search','aria-label':'全局搜索'},input,clear));
+        chrome.append(node('section',{class:'wr-global-search','aria-label':'全局搜索'},node('div',{class:'wr-search-box'},icon,input),clear));
     }
     clearSearch(){
         this.search='';this.page=0;this.render();this.pane.querySelector('.wr-global-search input')?.focus();
@@ -186,8 +196,7 @@ export class Manager{
     locateResult({type,group,item}){
         if(!this.confirmLeave())return;
         this.tab=type;this.view='';this.search='';this.page=0;this.selected[type]=group.id;this.draft=null;this.selection.clear();this.selecting=false;
-        if(item.kind){this.conditionMode='presets';this.startRule(group,item.kind,item);return;}
-        if(type==='保护词')this.protectionMode='terms';
+        if(item.kind){this.tab='条件规则';this.selected['条件规则']=item.kind==='context'?'__builtin__':group.id;this.startRule(group,item.kind,item);return;}
         if(type==='词库'){this.page=wordRulePage(group,item,this.s);this.render();this.editWord(group,item);return;}
         this.render();
         this.inlinePrompt('编辑保护词','保护词',item.text,value=>{item.text=value;this.save();this.render();},2000);
@@ -213,7 +222,7 @@ export class Manager{
         if(!rows.length)list.append(node('div',{class:'wr-empty'},'全部分类中没有匹配项。'));
         this.body.append(list,this.row(this.btn('上一页',()=>{this.page--;this.renderSearch();this.scrollPort.scrollTop=0;},{hidden:max===0,disabled:this.page===0}),node('small',{},rows.length?`${this.page+1}/${max+1} 页`:''),this.btn('下一页',()=>{this.page++;this.renderSearch();this.scrollPort.scrollTop=0;},{hidden:max===0,disabled:this.page===max})));
     }
-    key(){return this.tab==='条件规则'||(this.tab==='保护词'&&this.protectionMode==='rules')?'ruleGroups':this.tab==='保护词'?'protectionGroups':'groups';}
+    key(){return this.tab==='条件规则'?'ruleGroups':this.tab==='保护词'?'protectionGroups':'groups';}
     visibleGroups(){return this.s[this.key()].filter(g=>this.tab!=='条件规则'||!g.rules.length||g.rules.some(r=>r.kind!=='context'));}
     items(g){return this.key()==='protectionGroups'?g.terms:this.tab==='条件规则'?g.rules.filter(r=>r.kind!=='context'):g.rules;}
     categoryState(g){return groupState({rules:this.items(g)});}
@@ -258,7 +267,7 @@ export class Manager{
         if(this.draft){const g=this.draft.group??this.s.ruleGroups.find(g=>g.id===this.draft.groupId);if(g)this.renderRuleEditor(content,g);}
     }
 
-    choose(id){this.navigate(()=>{this.selected[this.tab]=id;this.search='';});}
+    choose(id){this.navigate(()=>{this.selected[this.tab]=id;this.search='';this.protectionFilter='';});}
     newGroup(directName=null){
         if(this.s[this.key()].length>=200)throw new Error('分类数量已达到 200 个。');
         const create=value=>{
@@ -281,20 +290,46 @@ export class Manager{
         control.setState(state.checked,state.mixed);const input=control.querySelector('input');input.setAttribute('aria-label',label);input.dataset.categoryId=g.id;return control;
     }
 
+    protectionScopeLabel(g){
+        if(!g?.targets?.length||g.targets.includes('all'))return '全局生效';
+        const names=g.targets.map(id=>id==='context'?'内置清理':[...this.s.groups,...this.s.ruleGroups].find(x=>x.id===id)?.name).filter(Boolean);
+        if(!names.length)return '全局生效';
+        return names.length===1?`作用：${names[0]}`:`作用：${names[0]} 等 ${names.length} 组`;
+    }
     categoryLayout(){
-        const groups=this.visibleGroups(),g=this.current();if(g)this.selected[this.tab]=g.id;
-        const sidebar=node('aside',{class:'wr-sidebar'},node('div',{class:'wr-sidebar-head'},node('b',{},'分类'),this.btn('＋',()=>this.newGroup(),{'aria-label':'新建分类'})));
+        const groups=this.visibleGroups();
+        const isBuiltin=this.tab==='条件规则'&&this.selected['条件规则']==='__builtin__';
+        const g=isBuiltin?null:this.current();
+        if(!isBuiltin&&g)this.selected[this.tab]=g.id;
+        const headTitle=this.tab==='条件规则'?'我的规则':this.tab==='保护词'?'保护分组':'分类';
+        const sidebar=node('aside',{class:'wr-sidebar'},node('div',{class:'wr-sidebar-head'},node('b',{},headTitle),this.btn('＋',()=>this.newGroup(),{'aria-label':'新建分类'})));
         for(const item of groups){const state=this.categoryState(item);
-            sidebar.append(node('div',{class:`wr-group ${item===g?'wr-selected':''}`},this.categoryCheck(item,`切换分类启停 ${item.name}`,true),this.btn('',()=>this.choose(item.id),{'aria-current':item===g?'true':'false',class:'wr-button menu_button wr-category-name'})));
-            sidebar.lastChild.lastChild.append(node('span',{},item.name),node('small',{'data-state-for':item.id},`${state.active}/${state.total}`));
+            const btn=this.btn('',()=>this.choose(item.id),{'aria-current':item===g?'true':'false',class:'wr-button menu_button wr-category-name'});
+            btn.append(node('span',{},item.name),node('small',{'data-state-for':item.id},`${state.active}/${state.total}`));
+            sidebar.append(node('div',{class:`wr-group ${item===g?'wr-selected':''}`},this.categoryCheck(item,`切换分类启停 ${item.name}`,true),btn));
+        }
+        const builtinEntries=this.tab==='条件规则'?presetEntries(this.s,'context'):[];
+        if(this.tab==='条件规则'){
+            const bState=groupState({rules:builtinEntries.map(e=>e.rule)});
+            const bSwitch=this.switchControl('',bState.checked,v=>{for(const {rule}of builtinEntries)rule.enabled=v;this.save();this.render();},{compact:true});
+            bSwitch.setState(bState.checked,bState.mixed);
+            bSwitch.querySelector('input').setAttribute('aria-label','切换全部内置智能清理');
+            const bBtn=this.btn('',()=>this.choose('__builtin__'),{'aria-current':isBuiltin?'true':'false',class:'wr-button menu_button wr-category-name'});
+            bBtn.append(node('span',{},'内置智能清理'),node('small',{},`${bState.active}/${bState.total}`));
+            sidebar.append(node('div',{class:'wr-sidebar-section-label'},'内置功能'),node('div',{class:`wr-group ${isBuiltin?'wr-selected':''}`},bSwitch,bBtn));
         }
         const content=node('section',{class:'wr-content'});this.body.append(node('div',{class:'wr-layout'},sidebar,content));
-        const picker=this.select(g?.id??'','选择分类',{...Object.fromEntries(groups.map(item=>[item.id,item.name])),'__new':'＋ 新建分类…'},id=>{if(id==='__new'){picker.value=g?.id??'';this.newGroup();}else this.choose(id);});
+        const pickerOptions={...Object.fromEntries(groups.map(item=>[item.id,item.name])),...(this.tab==='条件规则'?{'__builtin__':'内置智能清理'}:{}),'__new':'＋ 新建分类…'};
+        const picker=this.select(isBuiltin?'__builtin__':g?.id??'','选择分类',pickerOptions,id=>{if(id==='__new'){picker.value=isBuiltin?'__builtin__':g?.id??'';this.newGroup();}else this.choose(id);});
         picker.classList.add('wr-category-select');
+        if(isBuiltin){
+            this.renderBuiltinRules(content,picker,builtinEntries);
+            return;
+        }
         if(!g){const input=this.field('','新分类名称',null);content.append(node('form',{class:'wr-empty',onsubmit:this.safe(e=>{e.preventDefault();this.newGroup(input.value);})},node('p',{},'还没有分类。'),node('div',{class:'wr-input-actions'},input,this.btn('新建分类',()=>{},{type:'submit'}))));return;}
         const state=this.categoryState(g);
         const heading=node('div',{class:'wr-category-heading'},node('h4',{},g.name),node('small',{'data-state-for':g.id},`${state.active}/${state.total}`));
-        const controls=this.tab==='条件规则'?this.menu('管理',this.btn('按类型查看',()=>this.navigate(()=>{this.conditionMode='presets';})),this.btn('分类设置',()=>this.categorySettings(g,content)),this.btn('新建分类',()=>this.newGroup())):this.btn('分类设置',()=>this.categorySettings(g,content),{class:'wr-button menu_button wr-ghost'});
+        const controls=this.btn('分类设置',()=>this.categorySettings(g,content),{class:'wr-button menu_button wr-ghost'});
         const toolbar=node('div',{class:'wr-category-toolbar'},heading,picker,node('div',{class:'wr-category-toolbar-right'},this.categoryCheck(g,'启用整个分类'),controls));
         content.append(node('section',{class:'wr-category-bar','aria-label':'分类操作'},toolbar));
         this.updateStates=()=>{
@@ -307,7 +342,22 @@ export class Manager{
         if(this.tab==='条件规则')this.renderRules(content,g);
         if(this.tab==='保护词')this.renderProtection(content,g);
         if(this.draft&&this.draft.groupId===g.id)this.renderRuleEditor(content,g);
-
+    }
+    renderBuiltinRules(content,picker,entries){
+        const bState=groupState({rules:entries.map(e=>e.rule)});
+        const heading=node('div',{class:'wr-category-heading'},node('h4',{},'内置智能清理'),node('small',{},`${bState.active}/${bState.total}`));
+        const toolbar=node('div',{class:'wr-category-toolbar'},heading,picker,node('div',{class:'wr-category-toolbar-right'},this.presetCheck('context',false),this.btn('添加内置规则',()=>this.addPreset('context'),{class:'wr-button menu_button wr-ghost'})));
+        content.append(node('section',{class:'wr-category-bar','aria-label':'内置智能清理操作'},toolbar,node('small',{class:'wr-builtin-intro'},'针对常见侮辱性表达与脏话进行语境兜底清理，自动避开正常亲属称谓与日常熟语。')));
+        if(this.draft){const g=this.draft.group??this.s.ruleGroups.find(x=>x.id===this.draft.groupId);if(g)this.renderRuleEditor(content,g);}
+        const list=node('div',{class:'wr-template-list wr-function-group','aria-label':'内置智能清理规则列表'});content.append(list);
+        for(const {group,rule:r}of entries){
+            const title=triggerTitle(r),menu=this.menu(`更多操作 ${title}`,
+                this.btn('删除规则',()=>{group.rules=group.rules.filter(rule=>rule!==r);this.save();this.render();},{class:'wr-button menu_button wr-danger'}));
+            const card=node('article',{class:`wr-template-rule ${r.enabled?'':'wr-rule-off'}`,'data-rule-id':r.id},
+                this.row(this.ruleCheck(title,r.enabled,value=>{r.enabled=value;this.save();this.render();}),this.btn('编辑',()=>this.startRule(group,r.kind,r),{'aria-label':'编辑规则'}),menu),this.ruleContent(r,group));
+            list.append(card);
+        }
+        if(!entries.length)list.append(node('div',{class:'wr-empty'},'暂无内置清理规则，可在右上角点击「添加内置规则」恢复。'));
     }
     categorySettings(g,content){
         const existing=content.querySelector('.wr-category-config');if(existing){existing.remove();return;}
@@ -336,6 +386,55 @@ export class Manager{
         const from=this.field(r?.from??prefill,'原词',null,{maxLength:2000}),to=this.field(r?.to??'','替换文字',null,{maxLength:10000});
         const editor=node('section',{class:'wr-word-editor wr-import-card'},node('h4',{},r?'编辑词条':'添加词条'),this.label('原词',from),this.label('替换为',to));
         to.placeholder='留空删除';
+        if(r){
+            const excSection=node('div',{class:'wr-word-exceptions'});
+            const excChips=node('div',{class:'wr-exc-chips'});
+            const excInput=this.field('','输入不想被误改的词（如完整词语）',null,{maxLength:2000});
+            const drawExceptions=()=>{
+                excChips.replaceChildren();
+                const needle=(from.value||r.from).trim();
+                const matches=[];
+                if(needle)for(const pg of this.s.protectionGroups){
+                    if(!pg.targets.includes('all')&&!pg.targets.includes(g.id))continue;
+                    for(const t of pg.terms)if(t.text.includes(needle))matches.push({pg,t});
+                }
+                if(!matches.length){
+                    excChips.append(node('small',{class:'wr-exc-empty'},`暂无包含「${needle||r.from}」的例外词`));
+                }else{
+                    for(const {pg,t}of matches){
+                        const chip=node('span',{class:`wr-exc-chip ${t.enabled&&pg.enabled?'':'wr-rule-off'}`},
+                            node('span',{},t.text),
+                            this.btn('×',()=>{pg.terms=pg.terms.filter(x=>x!==t);this.save('已移除例外词');drawExceptions();},{class:'wr-exc-remove','aria-label':`移除例外 ${t.text}`}));
+                        excChips.append(chip);
+                    }
+                }
+            };
+            const addException=()=>{
+                const val=excInput.value.trim();if(!val)throw new Error('请输入不想被误改的例外词。');
+                let targetPg=this.s.protectionGroups.find(pg=>pg.targets.includes('all'))??this.s.protectionGroups[0];
+                if(!targetPg){
+                    targetPg={id:uid(),name:'全局保护',enabled:true,targets:['all'],terms:[]};
+                    this.s.protectionGroups.push(targetPg);
+                }
+                if(!targetPg.targets.includes('all'))targetPg.targets=['all'];
+                if(!targetPg.terms.some(t=>t.text===val)){
+                    if(this.s.protectionGroups.reduce((n,x)=>n+x.terms.length,0)>=5000)throw new Error('保护词数量已达到 5000。');
+                    targetPg.terms.push({id:uid(),text:val,enabled:true});
+                    targetPg.enabled=true;
+                    this.save(`已添加例外：${val}`);
+                }else{
+                    this.flash('该例外词已存在');
+                }
+                excInput.value='';drawExceptions();excInput.focus();
+            };
+            excInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();this.safe(addException)();}});
+            excSection.append(
+                node('div',{class:'wr-exc-head'},node('b',{},'不处理以下例外词'),node('span',{class:'wr-priority-badge'},'优先保留')),
+                excChips,
+                node('div',{class:'wr-exc-add'},excInput,this.btn('添加',addException,{class:'wr-button menu_button'})));
+            drawExceptions();
+            editor.append(excSection);
+        }
         editor.append(node('div',{class:'wr-form-actions'},this.btn(r?'保存修改':'添加词条',()=>{
             if(!from.value.trim())throw new Error('请填写原词。');const next=to.value;
             const target=r??g.rules.find(x=>x.from===from.value);
@@ -392,8 +491,8 @@ export class Manager{
 
         // 智能输入条：单条回车直录，粘贴多行或点图标自动展开批量确认态
         const draft=this.wordDrafts.get(g.id)??{from:'',to:''};this.wordDrafts.set(g.id,draft);
-        const from=this.field(draft.from??'','替换前的词',v=>draft.from=v,{maxLength:2000,placeholder:'输入原词（粘贴多行自动批量）'});
-        const to=this.field(draft.to??'','替换后的词（留空删除）',v=>draft.to=v,{maxLength:10000,placeholder:'替换为（留空即删除）'});
+        const from=this.field(draft.from??'','替换前的词',v=>draft.from=v,{maxLength:2000,placeholder:'输入原词'});
+        const to=this.field(draft.to??'','替换后的词（留空删除）',v=>draft.to=v,{maxLength:10000,placeholder:'替换为（留空删除）'});
         const batchCount=node('span',{class:'wr-batch-count'},'');
         const batchText=this.area('','每行一条：\n单车=自行车\n【待删】=',v=>{
             const parsed=parseBatch(v);batchCount.textContent=parsed.length?`已识别 ${parsed.length} 条词条`:'';
@@ -414,10 +513,6 @@ export class Manager{
             batchText.focus();
         };
         const exitBatch=()=>{batchBox.hidden=true;addForm.hidden=false;from.focus();};
-        from.addEventListener('paste',e=>{
-            const pasted=e.clipboardData?.getData('text')??'';
-            if(/[\r\n]/.test(pasted)){e.preventDefault();enterBatch(pasted);}
-        });
         const addForm=node('form',{class:'wr-add-inline','aria-label':'添加词条',onsubmit:this.safe(e=>{
             e.preventDefault();if(!from.value.trim())throw new Error('请填写替换前的词。');
             const old=g.rules.find(r=>r.from===from.value);
@@ -431,7 +526,7 @@ export class Manager{
         const smartAdd=node('section',{class:'wr-smart-add','aria-label':'新增词条'},addForm,batchBox);
 
         const viewTools=node('div',{class:'wr-view-tools'},
-            node('label',{class:'wr-inline-field'},node('span',{},'每页'),this.select(String(wordPageSize(this.s)),'每页词条数',{'10':'10 条','15':'15 条'},value=>{this.s.wordPageSize=Number(value);this.page=0;this.save('已更新每页数量');this.render();})),
+            node('label',{class:'wr-inline-field'},node('span',{},'每页'),this.select(String(wordPageSize(this.s)),'每页词条数',{'10':'10 条','15':'15 条','20':'20 条'},value=>{this.s.wordPageSize=Number(value);this.page=0;this.save('已更新每页数量');this.render();})),
             node('label',{class:'wr-inline-field'},node('span',{},'排序'),this.select(this.s.wordOrder??'default','词条排序',WORD_ORDERS,value=>{this.s.wordOrder=value;this.page=0;this.save('已更新排列方式');this.render();})));
         const listToolbar=node('div',{class:'wr-list-toolbar'},this.row(this.btn(this.selecting?'完成选择':'批量选择',()=>{this.selecting=!this.selecting;this.selection.clear();this.render();},{class:`wr-button menu_button wr-ghost ${this.selecting?'wr-active-toggle':''}`}),pasteButton),viewTools);
         const collection=node('section',{class:'wr-function-group wr-collection-group','aria-label':'词条列表'},listToolbar,paste,list,pager,batch);
@@ -452,7 +547,7 @@ export class Manager{
     }
     startRule(g,kind='keywords',r=null,presetId=null){
         if(!this.confirmLeave())return;this.rememberPlace();
-        if(kind==='context'){this.tab='保护词';this.protectionMode='rules';}
+        if(kind==='context'){this.tab='条件规则';this.selected['条件规则']='__builtin__';}
         const chosen=presetId??(r?triggerPreset(r,g):{keywords:'keywords',pattern:'pattern',markers:'markers',context:'context',correction:'correction'}[kind]??'custom');
         const initial=chosen==='custom'?{id:uid(),name:'',enabled:true,kind,action:'clause',respectProtection:true}:presetDraft(chosen);
         const data=structuredClone(r??initial);if(r&&chosen!=='custom'){data.action=effectiveAction(r,g);data.inheritAction=false;}
@@ -471,10 +566,12 @@ export class Manager{
             if(result.preserved?.length)line.title=result.preserved.map(p=>p.reason).join('；');
             return line;
         };
-        content.append(node('div',{},node('b',{},'处理对象'),node('p',{},guide.target)),node('small',{},guide.meaning),
-            node('b',{},'修改前 → 当前结果'),example(guide.change),node('b',{},'正常用法检查'),example(guide.normal[0]),
+        content.append(node('div',{},node('b',{},'规则作用'),node('p',{},guide.summary??guide.target)),node('small',{},guide.meaning),
+            node('b',{},'正常用法保留示例'),example(guide.normal[0]),
             node('details',{class:'wr-context-more'},node('summary',{},`更多正常用法（${guide.normal.length-1} 例）`),...guide.normal.slice(1).map(example)),
-            node('details',{class:'wr-context-more'},node('summary',{},'完整匹配范围与保留条件'),node('p',{},guide.details),
+            node('details',{class:'wr-context-more'},node('summary',{},'查看具体匹配范围与效果示例（含敏感词）'),
+                node('small',{},'单条处理示例：'),example(guide.change),
+                node('p',{},guide.details),
                 node('p',{},guide.protection),node('small',{},`正常用法保护：${r.safeContext!==false?'已开启':'已关闭'}`)));
         content.refresh=()=>{
             const open=[...content.querySelectorAll('details')].map(e=>e.open),next=this.contextGuide(r,g,onExample);
@@ -483,8 +580,18 @@ export class Manager{
         return content;
     }
     refreshContextGuides(){this.pane.querySelectorAll('.wr-context-guide').forEach(e=>e.refresh?.());}
+    collapsibleChips(values,limit=8){
+        const box=node('div',{class:'wr-keyword-chips'});
+        if(values.length<=limit){box.append(...values.map(v=>node('span',{},v)));return box;}
+        let expanded=false;
+        const draw=()=>{
+            box.replaceChildren(...(expanded?values:values.slice(0,limit)).map(v=>node('span',{},v)),
+                this.btn(expanded?'收起':`展开其余 ${values.length-limit} 项`,()=>{expanded=!expanded;draw();},{class:'wr-chip-toggle'}));
+        };
+        draw();return box;
+    }
     ruleContent(r,g=null){
-        const content=node('div',{class:'wr-rule-content'}),chips=values=>node('div',{class:'wr-keyword-chips'},...values.map(v=>node('span',{},v)));
+        const content=node('div',{class:'wr-rule-content'}),chips=values=>this.collapsibleChips(values);
         const action=effectiveAction(r,g??{}),heading=label=>node('div',{class:'wr-rule-content-head'},node('small',{},label),node('span',{class:'wr-badge'},ACTIONS[action]??ACTIONS[r.action]));
         if(r.kind==='correction')content.append(heading('需要避开的词'),chips(r.keywords),node('small',{},'破折号后的纠错提示词'),chips(r.cues));
         if(r.kind==='keywords')content.append(heading(r.matchMode==='all'?'共同触发词':'触发词'),chips(r.keywords));
@@ -516,7 +623,7 @@ export class Manager{
         const draw=()=>{
             delete box.dataset.editing;delete box.pendingChanges;
             box.replaceChildren(this.row(PROTECTION_FILTERS.includes(key)?null:node('small',{},title),...(PROTECTION_FILTERS.includes(key)?[this.stateToggle(label,filterEnabled(r.filters,key),value=>{r.filters.disabled=value?(r.filters.disabled??[]).filter(k=>k!==key):[...new Set([...(r.filters.disabled??[]),key])];this.save('保护条件已更新');draw();})]:[]),this.btn('编辑',edit,{'aria-label':`快捷编辑：${label}`,class:'wr-button menu_button wr-filter-edit'})),
-                node('div',{class:'wr-keyword-chips'},...r.filters[key].map(v=>node('span',{},v))));
+                this.collapsibleChips(r.filters[key]));
             box.dataset.state=filterEnabled(r.filters,key)?'on':'off';
         };
         const edit=()=>{
@@ -643,15 +750,10 @@ export class Manager{
         }),this.btn('取消',()=>panel.remove())));this.body.prepend(panel);
     }
     renderProtection(content,g){
-        const range=this.select(g.targets.includes('all')?'all':'specified','保护词生效范围',{all:'全局生效',specified:'仅指定分类'},mode=>{
-            g.targets=mode==='all'?['all']:[this.s.groups[0]?.id??this.s.ruleGroups[0]?.id??'context'];this.save('保护范围已更新');this.render();
-        }),targets=node('div',{class:'wr-protection-targets'});
-        if(!g.targets.includes('all'))for(const target of [...this.s.groups,...this.s.ruleGroups,{id:'context',name:'内置语境处理'}])targets.append(this.check(target.name,g.targets.includes(target.id),v=>{
-            if(!v&&g.targets.length===1)throw new Error('请至少保留一个目标分类，或改为全局生效。');
-            g.targets=v?[...g.targets,target.id]:g.targets.filter(id=>id!==target.id);this.save('保护范围已更新');
-        }));
+        if(!g.targets?.includes('all'))g.targets=['all'];
         const input=this.field('','补充需要保持原样的词或短语',null,{maxLength:2000,placeholder:'输入要保留的词或短语'}),list=node('div',{class:'wr-rule-list'});
-        const draw=()=>{list.replaceChildren();for(const term of g.terms){
+        const filterInput=this.field(this.protectionFilter,'筛选当前分组保护词',v=>{this.protectionFilter=v;draw();},{type:'search',class:'text_pole wr-prot-filter',placeholder:'筛选当前分组保护词…'});
+        const draw=()=>{list.replaceChildren();const q=this.protectionFilter.trim().toLowerCase();const shown=q?g.terms.filter(t=>t.text.toLowerCase().includes(q)):g.terms;for(const term of shown){
             const selected=this.selecting&&this.selection.has(term.id);
             const card=node('article',{class:`wr-word-card wr-protection-word ${term.enabled?'':'wr-rule-off'} ${selected?'wr-row-selected':''}`,'data-rule-id':term.id},...(this.selecting?[this.check('选择',this.selection.has(term.id),v=>{v?this.selection.add(term.id):this.selection.delete(term.id);card.classList.toggle('wr-row-selected',v);bulk.update();})]:[]),
                 this.btn(term.text,()=>this.inlinePrompt('编辑保护词','保护词',term.text,v=>{term.text=v;this.save();this.render();},2000),{class:'wr-button wr-word-copy'}),
@@ -673,11 +775,10 @@ export class Manager{
         const singleRow=node('div',{class:'wr-add-inline-single'},input,this.btn('添加',add,{class:'wr-button menu_button wr-primary'}),this.btn('批量',()=>enterBulk(input.value),{class:'wr-button menu_button wr-ghost',title:'切换批量添加'}));
         const enterBulk=(prefill='')=>{singleRow.hidden=true;bulkBox.hidden=false;if(prefill){bulkText.value=prefill;const n=prefill.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).length;bulkCount.textContent=n?`已识别 ${n} 条`:'';}bulkText.focus();};
         const exitBulk=()=>{bulkBox.hidden=true;singleRow.hidden=false;input.focus();};
-        input.placeholder='输入要保留的词或短语（粘贴多行自动批量）';
+        input.placeholder='输入要保留的词或短语';
         input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();this.safe(add)();}});
-        input.addEventListener('paste',e=>{const pasted=e.clipboardData?.getData('text')??'';if(/[\r\n]/.test(pasted)){e.preventDefault();enterBulk(pasted);}});
-        content.querySelector('.wr-category-bar').append(node('div',{class:'wr-scope-row'},node('span',{},'生效范围'),range),targets);
-        content.append(node('section',{class:'wr-smart-add','aria-label':'新增保护词'},singleRow,bulkBox),node('section',{class:'wr-function-group wr-collection-group','aria-label':'保护词列表'},node('div',{class:'wr-list-toolbar'},bulk.toggle),list,bulk.bar));draw();
+
+        content.append(node('section',{class:'wr-smart-add','aria-label':'新增保护词'},singleRow,bulkBox),node('section',{class:'wr-function-group wr-collection-group','aria-label':'保护词列表'},node('div',{class:'wr-list-toolbar wr-prot-toolbar'},filterInput,node('small',{class:'wr-prot-count'},`${g.terms.length} 条`)),list));draw();
     }
 
     genericBatch(g,filtered,draw){
@@ -760,17 +861,42 @@ export class Manager{
         const search=this.field('','搜索冲突的原词或分类',v=>draw(v)),results=node('div',{});
         const draw=(query='')=>{
             results.replaceChildren();const issues=literalConflicts(this.s).filter(i=>[i.from,...i.rows.map(r=>r.group)].some(v=>v.includes(query)));
-            for(const issue of issues)results.append(node('article',{class:'wr-audit-row wr-conflict-row'},node('b',{},issue.from),...issue.rows.map(r=>this.row(node('span',{},`${r.group} → ${r.action==='replace'?r.to:ACTIONS[r.action]}`),this.btn('定位',()=>{
-                const type=r.type==='conditions'?'条件规则':'词库',group=(r.type==='conditions'?this.s.ruleGroups:this.s.groups).find(g=>g.id===r.groupId);
-                this.locateResult({type,group,item:group.rules.find(item=>item.id===r.ruleId)});
-            }))),node('small',{},issue.rows.some(r=>r.type==='conditions')?'处理顺序：条件规则 → 词库。可通过测试查看共同作用的结果。':`当前采用：${issue.rows.at(-1).group}`)));
+            for(const issue of issues){
+                const hasCond=issue.rows.some(r=>r.type==='conditions');
+                const rowsEl=issue.rows.map((r,idx)=>{
+                    const type=r.type==='conditions'?'条件规则':'词库';
+                    const group=(r.type==='conditions'?this.s.ruleGroups:this.s.groups).find(g=>g.id===r.groupId);
+                    const item=group?.rules.find(x=>x.id===r.ruleId);
+                    const isWinner=!hasCond&&idx===issue.rows.length-1;
+                    const actionText=r.action==='replace'?(r.to===''?'直接删除':`→ ${r.to}`):ACTIONS[r.action];
+                    const info=node('div',{class:'wr-audit-item-info'},
+                        node('span',{class:'wr-badge'},r.group),
+                        node('span',{class:'wr-audit-action'},actionText),
+                        !hasCond?node('span',{class:`wr-audit-state ${isWinner?'wr-audit-winner':''}`},isWinner?'当前生效':'被覆盖'):null);
+                    const ctrl=node('div',{class:'wr-audit-item-actions'},
+                        item?this.switchControl('启停',item.enabled,v=>{item.enabled=v;this.save(v?'已启用':'已停用，冲突已更新');this.render();},{compact:true}):null,
+                        item?this.btn('定位',()=>this.locateResult({type,group,item}),{class:'wr-button menu_button wr-ghost'}):null,
+                        item?this.btn('删除',()=>{group.rules=group.rules.filter(x=>x!==item);this.save('已删除冲突条目');this.render();},{class:'wr-button menu_button wr-danger'}):null);
+                    return node('div',{class:'wr-audit-item'},info,ctrl);
+                });
+                results.append(node('article',{class:'wr-audit-row wr-conflict-row'},node('b',{},issue.from),...rowsEl,node('small',{},hasCond?'处理顺序：条件规则 → 词库。可直接关掉或删除不需要的那一条。':`同名冲突时靠后的分类生效（当前采用：${issue.rows.at(-1).group}），可直接关掉或删除多余条目。`)));
+            }
             // Identical conditions with different actions are actionable rule conflicts.
             const byCondition=new Map();
             for(const g of this.s.ruleGroups.filter(g=>g.enabled))for(const r of g.rules.filter(r=>r.enabled)){
                 const key=JSON.stringify([r.kind,r.kind==='keywords'?[...r.keywords].sort():[r.template,r.prefix,r.suffix,r.min,r.max,r.start,r.end,r.keyword,r.startChars,r.endChars],r.matchMode,r.respectProtection,r.filters??null,r.safeContext]);
                 const rows=byCondition.get(key)??[];rows.push({g,r,action:r.inheritAction?g.defaultAction:r.action});byCondition.set(key,rows);
             }
-            for(const rows of byCondition.values())if(new Set(rows.map(x=>JSON.stringify([x.action,x.r.to??'']))).size>1&&rows.some(x=>[x.g.name,x.r.name].some(v=>v.includes(query))))results.append(node('article',{class:'wr-audit-row wr-conflict-row'},node('b',{},'相同匹配条件采用不同处理'),...rows.map(({g,r,action})=>this.row(node('span',{},`${g.name} · ${r.name||'规则'} · ${ACTIONS[action]}`),this.btn('定位规则',()=>{this.tab='条件规则';this.view='';this.selected[this.tab]=g.id;this.search='';this.startRule(g,r.kind,r);})))));
+            for(const rows of byCondition.values())if(new Set(rows.map(x=>JSON.stringify([x.action,x.r.to??'']))).size>1&&rows.some(x=>[x.g.name,x.r.name].some(v=>v.includes(query)))){
+                results.append(node('article',{class:'wr-audit-row wr-conflict-row'},node('b',{},'相同匹配条件采用不同处理'),...rows.map(({g,r,action})=>{
+                    const info=node('div',{class:'wr-audit-item-info'},node('span',{class:'wr-badge'},g.name),node('span',{class:'wr-audit-action'},`${r.name||'规则'} · ${ACTIONS[action]}`));
+                    const ctrl=node('div',{class:'wr-audit-item-actions'},
+                        this.switchControl('启停',r.enabled,v=>{r.enabled=v;this.save(v?'已启用':'已停用');this.render();},{compact:true}),
+                        this.btn('定位',()=>{this.tab='条件规则';this.view='';this.selected[this.tab]=g.id;this.search='';this.startRule(g,r.kind,r);},{class:'wr-button menu_button wr-ghost'}),
+                        this.btn('删除',()=>{g.rules=g.rules.filter(x=>x!==r);this.save('已删除冲突规则');this.render();},{class:'wr-button menu_button wr-danger'}));
+                    return node('div',{class:'wr-audit-item'},info,ctrl);
+                })));
+            }
             if(!results.childElementCount)results.append(node('div',{class:'wr-empty'},query?'当前搜索范围内没有冲突。':'当前已启用内容中没有发现冲突。'));
         };
         body.append(node('section',{class:'wr-function-group wr-audit-group','aria-label':'冲突结果'},search,results));draw();
@@ -815,7 +941,7 @@ export class Manager{
         });
         const paste=this.btn('粘贴 JSON',()=>{pastePanel.hidden=!pastePanel.hidden;if(!pastePanel.hidden)pasted.focus();});
         const section=this.select('all','导出内容',{all:'完整配置',groups:'全部词库',ruleGroups:'全部条件规则',protectionGroups:'全部保护词'},()=>{});
-        body.append(node('p',{class:'wr-lead'},'备份包含词库、条件规则、保护词和设置。读取并检查后再确认导入。'),node('section',{class:'wr-import-card'},node('h4',{},'导入'),this.row(choose,paste),input,filename,pastePanel,preview,node('div',{class:'wr-input-actions'},mode,confirm),node('small',{},'恢复完整配置会替换当前内容，并在替换前下载备份。'),feedback),
+        body.append(node('section',{class:'wr-import-card'},node('h4',{},'导入'),this.row(choose,paste),input,filename,pastePanel,preview,node('div',{class:'wr-input-actions'},mode,confirm),node('small',{},'恢复完整配置会替换当前内容，并在替换前下载备份。'),feedback),
             node('section',{class:'wr-import-card'},node('h4',{},'导出'),node('div',{class:'wr-input-actions'},section,this.btn('导出 JSON',()=>{
                 const s=structuredClone(this.s);if(section.value!=='all'){
                     if(section.value==='protectionGroups'){
