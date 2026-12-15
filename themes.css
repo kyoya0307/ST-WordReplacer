@@ -1,35 +1,121 @@
 /* 用途：主题色板。组件布局、状态和交互统一由 style.css 定义。 */
 #wr-manager {
-    color-scheme:dark;
-    --wr-bg:var(--SmartThemeBlurTintColor,#20232b);
-    --wr-fg:var(--SmartThemeBodyColor,#eee);
-    --wr-border:var(--SmartThemeBorderColor,#66717f);
-    --wr-accent:var(--SmartThemeQuoteColor,#a0b2cd);
-    --wr-muted:color-mix(in srgb,var(--wr-fg) 75%,var(--wr-bg));
-    --wr-tint:color-mix(in srgb,var(--wr-accent) 14%,var(--wr-bg));
-    --wr-warn:#dbb982;--wr-error:#e6a0ac;
+    color-scheme: dark;
+    --wr-bg: var(--SmartThemeBlurTintColor, #1a1d24);
+    --wr-fg: var(--SmartThemeBodyColor, #eceff4);
+    --wr-border: var(--SmartThemeBorderColor, #4c566a);
+    --wr-accent: var(--SmartThemeQuoteColor, #88a4c7);
+    --wr-on-accent: var(--wr-bg);
+    --wr-muted: color-mix(in srgb, var(--wr-fg) 62%, var(--wr-bg));
+    --wr-tint: color-mix(in srgb, var(--wr-accent) 16%, transparent);
+    --wr-surface: color-mix(in srgb, var(--wr-fg) 4%, var(--wr-bg));
+    --wr-sidebar-bg: color-mix(in srgb, #000 16%, var(--wr-bg));
+    --wr-input: color-mix(in srgb, #000 22%, var(--wr-bg));
+    --wr-line: color-mix(in srgb, var(--wr-border) 38%, transparent);
+    --wr-warn: #e0b872;
+    --wr-warn-bg: color-mix(in srgb, #e0b872 15%, transparent);
+    --wr-error: #e58d9c;
+    --wr-error-bg: color-mix(in srgb, #e58d9c 14%, transparent);
 }
-#wr-manager[data-theme=pink] {
-    color-scheme:light;--wr-bg:#f1e8ed;--wr-fg:#49383f;--wr-muted:#705963;--wr-border:#b9a5af;
-    --wr-accent:#795062;--wr-tint:#e5d4de;--wr-warn:#80502e;--wr-error:#993b50;
-}
-#wr-manager[data-theme=green] {
-    color-scheme:light;--wr-bg:#e8efea;--wr-fg:#2f4035;--wr-muted:#52665a;--wr-border:#a2b3a6;
-    --wr-accent:#39624a;--wr-tint:#d5e2d8;--wr-warn:#77532d;--wr-error:#963e49;
-}
-#wr-manager[data-theme=beige] {
-    color-scheme:light;--wr-bg:#eee7db;--wr-fg:#463f34;--wr-muted:#6c604e;--wr-border:#b6a98e;
-    --wr-accent:#6d5a3d;--wr-tint:#e2d5bf;--wr-warn:#7b4b27;--wr-error:#953d43;
-}
+
 #wr-manager[data-theme=black] {
-    color-scheme:dark;--wr-bg:#23272e;--wr-fg:#e2e6ec;--wr-muted:#adb7c5;--wr-border:#596575;
-    --wr-accent:#a9bed6;--wr-tint:#354355;--wr-warn:#dfb97e;--wr-error:#e5a5af;
+    color-scheme: dark;
+    --wr-bg: #16181d;
+    --wr-surface: #1e2128;
+    --wr-sidebar-bg: #121418;
+    --wr-input: #14161b;
+    --wr-fg: #e6e9ef;
+    --wr-muted: #8b94a5;
+    --wr-border: #3a4252;
+    --wr-line: rgba(255, 255, 255, 0.08);
+    --wr-accent: #7aa2d4;
+    --wr-on-accent: #0f1318;
+    --wr-tint: rgba(122, 162, 212, 0.14);
+    --wr-warn: #e2b870;
+    --wr-warn-bg: rgba(226, 184, 112, 0.13);
+    --wr-error: #e58a98;
+    --wr-error-bg: rgba(229, 138, 152, 0.13);
 }
+
 #wr-manager[data-theme=white] {
-    color-scheme:light;--wr-bg:#f0f1f3;--wr-fg:#252b33;--wr-muted:#5f6875;--wr-border:#c7cdd5;
-    --wr-accent:#526a7c;--wr-tint:#d6e0e8;--wr-warn:#80572d;--wr-error:#973f4a;
+    color-scheme: light;
+    --wr-bg: #f6f7f9;
+    --wr-surface: #ffffff;
+    --wr-sidebar-bg: #eef0f4;
+    --wr-input: #ffffff;
+    --wr-fg: #1d232b;
+    --wr-muted: #626c7a;
+    --wr-border: #cbd2dc;
+    --wr-line: rgba(29, 35, 43, 0.09);
+    --wr-accent: #3d6382;
+    --wr-on-accent: #ffffff;
+    --wr-tint: rgba(61, 99, 130, 0.10);
+    --wr-warn: #945d1f;
+    --wr-warn-bg: rgba(148, 93, 31, 0.10);
+    --wr-error: #b53b4e;
+    --wr-error-bg: rgba(181, 59, 78, 0.10);
 }
+
+#wr-manager[data-theme=beige] {
+    color-scheme: light;
+    --wr-bg: #f3ede2;
+    --wr-surface: #fbf8f2;
+    --wr-sidebar-bg: #eae2d3;
+    --wr-input: #ffffff;
+    --wr-fg: #3b342b;
+    --wr-muted: #746858;
+    --wr-border: #c5b8a2;
+    --wr-line: rgba(59, 52, 43, 0.10);
+    --wr-accent: #7a5c38;
+    --wr-on-accent: #fbf8f2;
+    --wr-tint: rgba(122, 92, 56, 0.11);
+    --wr-warn: #8c521e;
+    --wr-warn-bg: rgba(140, 82, 30, 0.10);
+    --wr-error: #a63d46;
+    --wr-error-bg: rgba(166, 61, 70, 0.10);
+}
+
+#wr-manager[data-theme=pink] {
+    color-scheme: light;
+    --wr-bg: #f6eff3;
+    --wr-surface: #fcf9fb;
+    --wr-sidebar-bg: #ede3e9;
+    --wr-input: #ffffff;
+    --wr-fg: #3f2f37;
+    --wr-muted: #77606b;
+    --wr-border: #cbb6c1;
+    --wr-line: rgba(63, 47, 55, 0.09);
+    --wr-accent: #855269;
+    --wr-on-accent: #ffffff;
+    --wr-tint: rgba(133, 82, 105, 0.11);
+    --wr-warn: #8c552d;
+    --wr-warn-bg: rgba(140, 85, 45, 0.10);
+    --wr-error: #a83c54;
+    --wr-error-bg: rgba(168, 60, 84, 0.10);
+}
+
+#wr-manager[data-theme=green] {
+    color-scheme: light;
+    --wr-bg: #edf3ef;
+    --wr-surface: #f8fbf9;
+    --wr-sidebar-bg: #e2ebe5;
+    --wr-input: #ffffff;
+    --wr-fg: #27382e;
+    --wr-muted: #586e60;
+    --wr-border: #aec1b4;
+    --wr-line: rgba(39, 56, 46, 0.09);
+    --wr-accent: #38664c;
+    --wr-on-accent: #ffffff;
+    --wr-tint: rgba(56, 102, 76, 0.11);
+    --wr-warn: #845828;
+    --wr-warn-bg: rgba(132, 88, 40, 0.10);
+    --wr-error: #a63e4a;
+    --wr-error-bg: rgba(166, 62, 74, 0.10);
+}
+
 #wr-manager:not([data-theme=st]) {
-    --SmartThemeBodyColor:var(--wr-fg);--SmartThemeQuoteColor:var(--wr-accent);
-    --SmartThemeBorderColor:var(--wr-border);--SmartThemeBlurTintColor:var(--wr-bg);
+    --SmartThemeBodyColor: var(--wr-fg);
+    --SmartThemeQuoteColor: var(--wr-accent);
+    --SmartThemeBorderColor: var(--wr-border);
+    --SmartThemeBlurTintColor: var(--wr-bg);
 }

@@ -21,7 +21,7 @@ export function download(name,data){
 }
 export class Manager{
     constructor(app){
-        this.app=app;this.tab='词库';this.view='';this.selected={};this.search='';this.selection=new Set();this.clipboard=null;this.selecting=false;this.page=0;this.draft=null;this.wordDrafts=new Map();this.protectionMode='terms';this.conditionMode='presets';this.conditionPreset='keywords';this.testOrigin=null;this.places=new Map();this.tabSearch=new Map();
+        this.app=app;this.tab='词库';this.view='';this.selected={};this.search='';this.selection=new Set();this.clipboard=null;this.selecting=false;this.page=0;this.draft=null;this.wordDrafts=new Map();this.protectionMode='terms';this.conditionMode='presets';this.conditionPreset='keywords';this.diagnosticMode='test';this.testOrigin=null;this.places=new Map();this.tabSearch=new Map();
         this.dialog=node('dialog',{id:'wr-manager',class:'wr-dialog','aria-label':'词汇快捷替换'});this.pane=node('div',{class:'wr-shell'});this.dialog.append(this.pane);document.body.append(this.dialog);
         this.dialog.addEventListener('click',e=>{this.pane.querySelectorAll('.wr-item-menu[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false;});});
         this.dialog.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const menu=this.pane.querySelector('.wr-item-menu[open]');if(menu){e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector('summary').focus();}});
@@ -77,7 +77,7 @@ export class Manager{
         if(!window.confirm('放弃尚未保存的编辑？'))return false;
         this.wordDrafts.clear();return true;
     }
-    placeKey(){return [this.tab,this.view,this.protectionMode,this.conditionMode,this.conditionPreset,this.selected[this.tab]??'',this.search].join('|');}
+    placeKey(){return [this.tab,this.view,this.protectionMode,this.conditionMode,this.conditionPreset,this.diagnosticMode,this.selected[this.tab]??'',this.search].join('|');}
     rememberPlace(){this.places.set(this.placeKey(),{page:this.page,scroll:this.scrollPort.scrollTop});}
     navigate(change){
         if(!this.confirmLeave())return;
@@ -113,9 +113,14 @@ export class Manager{
         master.classList.add('wr-master-switch');master.querySelector('input').setAttribute('aria-label','启用处理');
         chrome.append(node('header',{class:'wr-top'},node('div',{class:'wr-title'},node('strong',{},'词汇快捷替换')),
             node('div',{class:'wr-top-actions'},master,this.themePicker(),this.btn('×',()=>this.closeDialog(),{class:'wr-button menu_button wr-close','aria-label':'关闭管理窗口',title:'关闭'}))));
-        chrome.append(node('nav',{class:'wr-tabs','aria-label':'管理页面'},...['词库','条件规则','保护词','冲突检查','测试效果','设置'].map(name=>this.btn(name,()=>{
-            this.navigate(()=>{this.tabSearch.set(this.tab,this.search);if(name==='测试效果')this.captureTestOrigin();this.tab=name;if(name==='条件规则'&&this.conditionPreset==='context')this.conditionPreset='keywords';this.view='';this.search=name==='测试效果'?'':this.tabSearch.get(name)??'';});
-        },{'aria-current':this.tab===name?'page':'false',class:`menu_button wr-button ${this.tab===name?'wr-active':''}`}))))
+        const conflicts=this.conflictCount();
+        chrome.append(node('nav',{class:'wr-tabs','aria-label':'管理页面'},...['词库','条件规则','保护词','测试与诊断','设置'].map(name=>{
+            const tabBtn=this.btn(name,()=>{
+                this.navigate(()=>{this.tabSearch.set(this.tab,this.search);if(name==='测试与诊断')this.captureTestOrigin();this.tab=name;if(name==='条件规则'&&this.conditionPreset==='context')this.conditionPreset='keywords';this.view='';this.search=name==='测试与诊断'?'':this.tabSearch.get(name)??'';});
+            },{'aria-current':this.tab===name?'page':'false',class:`menu_button wr-button ${this.tab===name?'wr-active':''}`});
+            if(name==='测试与诊断'&&conflicts>0)tabBtn.append(node('span',{class:'wr-tab-badge',title:`发现 ${conflicts} 项冲突`},String(conflicts)));
+            return tabBtn;
+        })));
         this.renderSearchBar(chrome);
         this.status=node('div',{class:'wr-status wr-error',role:'alert','aria-live':'assertive',hidden:true});
         this.body=node('main',{class:'wr-body'});this.pane.append(this.body,this.status);
@@ -125,13 +130,32 @@ export class Manager{
             clearTimeout(this.flashTimer);this.flashTimer=setTimeout(()=>{if(this.toast)this.toast.hidden=true;},1800);
         }
         if(this.search.trim()){this.renderSearch();return;}
-        if(this.view){this.body.append(node('header',{class:'wr-page-head'},this.btn('‹ 返回'+this.tab,()=>this.navigate(()=>{this.view='';this.search=this.returnSearch??'';})),node('h3',{},this.view)));if(this.view==='测试效果')this.renderTest(this.body);if(this.view==='导入与导出')this.renderBackup(this.body);return;}
-        if(this.tab==='测试效果'){this.renderTest(this.body);return;}
+        if(this.view){this.body.append(node('header',{class:'wr-page-head'},this.btn('‹ 返回'+this.tab,()=>this.navigate(()=>{this.view='';this.search=this.returnSearch??'';}),{class:'wr-button menu_button wr-ghost'}),node('h3',{},this.view)));if(this.view==='测试效果')this.renderTest(this.body);if(this.view==='导入与导出')this.renderBackup(this.body);return;}
+        if(this.tab==='测试与诊断'){this.renderDiagnostics(conflicts);return;}
         if(this.tab==='保护词')this.renderProtectionTabs();
         if(this.tab==='设置'){this.renderSettings();return;}
-        if(this.tab==='冲突检查'){this.renderAudit(this.body);return;}
         if((this.tab==='条件规则'&&this.conditionMode==='presets')||(this.tab==='保护词'&&this.protectionMode==='rules')){this.renderTriggerPresets();return;}
         this.categoryLayout();
+    }
+    conflictCount(){
+        let total=literalConflicts(this.s).length;
+        const byCondition=new Map();
+        for(const g of this.s.ruleGroups.filter(g=>g.enabled))for(const r of g.rules.filter(r=>r.enabled)){
+            const key=JSON.stringify([r.kind,r.kind==='keywords'?[...r.keywords].sort():[r.template,r.prefix,r.suffix,r.min,r.max,r.start,r.end,r.keyword,r.startChars,r.endChars],r.matchMode,r.respectProtection,r.filters??null,r.safeContext]);
+            const rows=byCondition.get(key)??[];rows.push({action:r.inheritAction?g.defaultAction:r.action,to:r.to??''});byCondition.set(key,rows);
+        }
+        for(const rows of byCondition.values())if(new Set(rows.map(x=>JSON.stringify([x.action,x.to]))).size>1)total++;
+        return total;
+    }
+    renderDiagnostics(conflicts=this.conflictCount()){
+        const tabs=node('nav',{class:'wr-subtabs','aria-label':'测试与诊断视图'});
+        const testBtn=this.btn('效果测试',()=>this.navigate(()=>{this.diagnosticMode='test';}),{'aria-pressed':String(this.diagnosticMode==='test'),class:`wr-button menu_button ${this.diagnosticMode==='test'?'wr-active':''}`});
+        const conflictBtn=this.btn('冲突检查',()=>this.navigate(()=>{this.diagnosticMode='conflicts';}),{'aria-pressed':String(this.diagnosticMode==='conflicts'),class:`wr-button menu_button ${this.diagnosticMode==='conflicts'?'wr-active':''}`});
+        if(conflicts>0)conflictBtn.append(node('span',{class:'wr-tab-badge'},String(conflicts)));
+        tabs.append(testBtn,conflictBtn);
+        this.body.append(tabs);
+        if(this.diagnosticMode==='conflicts')this.renderAudit(this.body);
+        else this.renderTest(this.body);
     }
     renderProtectionTabs(){
         const tabs=node('nav',{class:'wr-protection-tabs','aria-label':'保护内容类型'});
@@ -141,19 +165,19 @@ export class Manager{
     }
 
     captureTestOrigin(){
-        if(this.tab==='测试效果')return;
+        if(this.tab==='测试与诊断')return;
         this.testOrigin={tab:this.tab,presetView:(this.tab==='条件规则'&&this.conditionMode==='presets')||(this.tab==='保护词'&&this.protectionMode==='rules'),preset:this.conditionPreset,groupId:['词库','条件规则','保护词'].includes(this.tab)?this.current()?.id:null};
     }
-    showView(view){if(view==='测试效果'){this.navigate(()=>{this.captureTestOrigin();this.tab='测试效果';this.view='';this.search='';});return;}if(this.view===view)return;this.navigate(()=>{this.returnSearch=this.search;this.view=view;this.search='';});}
+    showView(view){if(view==='测试效果'||view==='测试与诊断'){this.navigate(()=>{this.captureTestOrigin();this.tab='测试与诊断';this.diagnosticMode='test';this.view='';this.search='';});return;}if(this.view===view)return;this.navigate(()=>{this.returnSearch=this.search;this.view=view;this.search='';});}
     renderSearchBar(chrome){
-        if(this.tab==='测试效果'||this.view)return;
+        if(this.tab==='测试与诊断'||this.view)return;
         const input=this.field(this.search,'全局搜索：原词、替换词、规则、保护词',value=>{
             if(!this.confirmLeave()){input.value=this.search;return;}this.draft=null;this.rememberPlace();this.search=value;this.page=0;this.selection.clear();this.selecting=false;
             clear.hidden=!value;
             if(value.trim()){this.updateStates=null;this.updateTest=null;this.renderSearch();}
             else this.clearSearch();
         },{type:'search','aria-controls':'wr-global-results',autocomplete:'off',placeholder:'搜索词库、规则和保护词'});
-        const clear=this.btn('清空',()=>this.clearSearch(),{hidden:!this.search,'aria-label':'清空全局搜索'});
+        const clear=this.btn('清空',()=>this.clearSearch(),{hidden:!this.search,'aria-label':'清空全局搜索',class:'wr-button menu_button wr-ghost'});
         chrome.append(node('section',{class:'wr-global-search','aria-label':'全局搜索'},input,clear));
     }
     clearSearch(){
@@ -268,9 +292,11 @@ export class Manager{
         const picker=this.select(g?.id??'','选择分类',{...Object.fromEntries(groups.map(item=>[item.id,item.name])),'__new':'＋ 新建分类…'},id=>{if(id==='__new'){picker.value=g?.id??'';this.newGroup();}else this.choose(id);});
         picker.classList.add('wr-category-select');
         if(!g){const input=this.field('','新分类名称',null);content.append(node('form',{class:'wr-empty',onsubmit:this.safe(e=>{e.preventDefault();this.newGroup(input.value);})},node('p',{},'还没有分类。'),node('div',{class:'wr-input-actions'},input,this.btn('新建分类',()=>{},{type:'submit'}))));return;}
-        const controls=this.tab==='条件规则'?this.menu('管理',this.btn('按类型查看',()=>this.navigate(()=>{this.conditionMode='presets';})),this.btn('分类设置',()=>this.categorySettings(g,content)),this.btn('新建分类',()=>this.newGroup())):this.btn('分类设置',()=>this.categorySettings(g,content));
-        const toolbar=node('div',{class:'wr-category-toolbar'},picker,this.categoryCheck(g,'启用整个分类'),controls);
-        content.append(node('section',{class:'wr-function-group wr-category-group','aria-label':'分类操作'},toolbar));
+        const state=this.categoryState(g);
+        const heading=node('div',{class:'wr-category-heading'},node('h4',{},g.name),node('small',{'data-state-for':g.id},`${state.active}/${state.total}`));
+        const controls=this.tab==='条件规则'?this.menu('管理',this.btn('按类型查看',()=>this.navigate(()=>{this.conditionMode='presets';})),this.btn('分类设置',()=>this.categorySettings(g,content)),this.btn('新建分类',()=>this.newGroup())):this.btn('分类设置',()=>this.categorySettings(g,content),{class:'wr-button menu_button wr-ghost'});
+        const toolbar=node('div',{class:'wr-category-toolbar'},heading,picker,node('div',{class:'wr-category-toolbar-right'},this.categoryCheck(g,'启用整个分类'),controls));
+        content.append(node('section',{class:'wr-category-bar','aria-label':'分类操作'},toolbar));
         this.updateStates=()=>{
             for(const category of groups){const state=this.categoryState(category);
                 this.pane.querySelectorAll('[data-state-for]').forEach(e=>{if(e.dataset.stateFor===category.id)e.textContent=`${state.active}/${state.total}`;});
@@ -300,7 +326,7 @@ export class Manager{
                 removeCategory(this.s,key,g.id);this.selected[this.tab]=undefined;this.save(dependents.length?'分类已删除，关联保护词已改为全局':'分类已删除');this.render();
             },{class:'wr-button menu_button wr-danger'})));
         if(this.tab==='条件规则'&&g.rules.some(r=>r.inheritAction))panel.append(this.label('分类默认删除范围',this.select(g.defaultAction,'分类默认删除范围',{word:ACTIONS.word,clause:ACTIONS.clause,sentence:ACTIONS.sentence},v=>{g.defaultAction=v;this.save();this.render();}),`${g.rules.filter(r=>r.inheritAction).length} 条规则沿用此设置`));
-        this.trackEdit(panel);panel.append(node('div',{class:'wr-form-actions'},this.btn('收起设置',()=>panel.remove())));(content.querySelector('.wr-category-group')??content).append(panel);
+        this.trackEdit(panel);panel.append(node('div',{class:'wr-form-actions'},this.btn('收起设置',()=>panel.remove())));(content.querySelector('.wr-category-bar')??content).append(panel);
     }
     moveGroup(g,direction){const groups=this.s[this.key()],i=groups.indexOf(g),j=i+direction;if(j<0||j>=groups.length)return;[groups[i],groups[j]]=[groups[j],groups[i]];this.save();this.render();}
     editWord(g,r=null,prefill=''){
@@ -327,24 +353,32 @@ export class Manager{
             list.replaceChildren();pager.replaceChildren();const rows=orderedWordRules(g.rules,this.s.wordOrder),size=wordPageSize(this.s),max=Math.max(0,Math.ceil(rows.length/size)-1);this.page=Math.min(max,this.page);
             const issues=new Map(inspectRules(this.s).map(i=>[i.from,i]));
             for(const r of rows.slice(this.page*size,this.page*size+size)){
-                const issue=issues.get(r.from),check=this.ruleCheck('启用',r.enabled,v=>{r.enabled=v;this.save();draw();});
-                const actions=this.menu(`更多操作 ${r.from}`,this.btn('编辑',()=>this.editWord(g,r)),this.btn('删除',()=>{g.rules=g.rules.filter(x=>x!==r);this.selection.delete(r.id);this.save();draw();}));
-                list.append(node('article',{class:`wr-word-card ${r.enabled?'':'wr-rule-off'}`,'data-rule-id':r.id},
-                    ...(this.selecting?[this.check('选择',this.selection.has(r.id),v=>{v?this.selection.add(r.id):this.selection.delete(r.id);batchState();})]:[]),
-                    this.btn('',()=>this.editWord(g,r),{class:'wr-button wr-word-copy','aria-label':`编辑词条 ${r.from}`}),check,actions));
-                list.lastChild.querySelector('.wr-word-copy').append(node('span',{class:'wr-original'},r.from),node('span',{class:'wr-word-arrow','aria-hidden':'true'},'→'),node('span',{class:r.to===''?'wr-delete-label':'wr-replacement'},r.to===''?'〔删除〕':r.to));
-                if(issue?.kind==='conflict'&&r.enabled)list.lastChild.querySelector('.wr-word-copy').append(node('small',{class:'wr-conflict'},'替换冲突'));
+                const issue=issues.get(r.from),selected=this.selecting&&this.selection.has(r.id),check=this.ruleCheck('启用',r.enabled,v=>{r.enabled=v;this.save();draw();});
+                const actions=this.menu(`更多操作 ${r.from}`,this.btn('编辑',()=>this.editWord(g,r)),this.btn('删除',()=>{g.rules=g.rules.filter(x=>x!==r);this.selection.delete(r.id);this.save();draw();},{class:'wr-button menu_button wr-danger'}));
+                const card=node('article',{class:`wr-word-card ${r.enabled?'':'wr-rule-off'} ${selected?'wr-row-selected':''}`,'data-rule-id':r.id},
+                    ...(this.selecting?[this.check('选择',this.selection.has(r.id),v=>{v?this.selection.add(r.id):this.selection.delete(r.id);card.classList.toggle('wr-row-selected',v);batchState();})]:[]),
+                    this.btn('',()=>this.editWord(g,r),{class:'wr-button wr-word-copy','aria-label':`编辑词条 ${r.from}`}),check,actions);
+                const copy=card.querySelector('.wr-word-copy');
+                copy.append(node('span',{class:'wr-original'},r.from),node('span',{class:'wr-word-arrow','aria-hidden':'true'},'→'),r.to===''?node('span',{class:'wr-delete-badge'},'直接删除'):node('span',{class:'wr-replacement'},r.to));
+                if(issue?.kind==='conflict'&&r.enabled)copy.append(node('small',{class:'wr-conflict'},'替换冲突'));
+                list.append(card);
             }
-            if(!rows.length)list.append(node('div',{class:'wr-empty'},'暂无词条'));
-            pager.append(this.btn('上一页',()=>{this.page--;draw();},{hidden:max===0,disabled:this.page===0}),node('small',{},`${rows.length} 条${max?` · ${this.page+1}/${max+1} 页`:''}`),this.btn('下一页',()=>{this.page++;draw();},{hidden:max===0,disabled:this.page===max}));
+            if(!rows.length)list.append(node('div',{class:'wr-empty'},'暂无词条，可在上方直接录入或粘贴多行批量添加。'));
+            pager.append(this.btn('上一页',()=>{this.page--;draw();},{hidden:max===0,disabled:this.page===0,class:'wr-button menu_button wr-ghost'}),node('small',{},`${rows.length} 条${max?` · ${this.page+1}/${max+1} 页`:''}`),this.btn('下一页',()=>{this.page++;draw();},{hidden:max===0,disabled:this.page===max,class:'wr-button menu_button wr-ghost'}));
             batchState();
         };
-        const batch=node('div',{class:'wr-batch-bar',hidden:!this.selecting,'aria-label':'批量操作'}),info=node('span',{}),paste=node('div',{class:'wr-paste-panel'});
+        const batch=node('div',{class:'wr-batch-bar',hidden:!this.selecting,'aria-label':'批量操作'}),info=node('span',{class:'wr-batch-info'}),paste=node('div',{class:'wr-paste-panel'});
         const batchState=()=>{info.textContent=`已选 ${this.selection.size} 条${this.clipboard?` · ${this.clipboard.mode==='cut'?'待移动':'已复制'} ${this.clipboard.rules.length} 条`:''}`;};
-        const capture=mode=>{this.clipboard=createTransfer(g,this.selection,mode);batchState();this.notice('已放入插件剪贴板，切换分类后点击粘贴。');};
-        batch.append(info,this.row(this.btn('全选结果',()=>{g.rules.forEach(r=>this.selection.add(r.id));draw();}),this.btn('清空选择',()=>{this.selection.clear();draw();}),
-            this.btn('复制',()=>capture('copy')),this.btn('剪切',()=>capture('cut')),
-            this.btn('启用所选',()=>{g.rules.filter(r=>this.selection.has(r.id)).forEach(r=>r.enabled=true);this.save();draw();}),this.btn('停用所选',()=>{g.rules.filter(r=>this.selection.has(r.id)).forEach(r=>r.enabled=false);this.save();draw();}),
+        const capture=mode=>{this.clipboard=createTransfer(g,this.selection,mode);batchState();this.flash('已放入剪贴板，切换分类后点击粘贴');};
+        batch.append(info,node('div',{class:'wr-batch-actions'},
+            this.btn('全选',()=>{g.rules.forEach(r=>this.selection.add(r.id));draw();}),
+            this.btn('清空',()=>{this.selection.clear();draw();}),
+            node('span',{class:'wr-batch-divider','aria-hidden':'true'}),
+            this.btn('复制',()=>capture('copy')),
+            this.btn('剪切',()=>capture('cut')),
+            node('span',{class:'wr-batch-divider','aria-hidden':'true'}),
+            this.btn('启用',()=>{g.rules.filter(r=>this.selection.has(r.id)).forEach(r=>r.enabled=true);this.save();draw();}),
+            this.btn('停用',()=>{g.rules.filter(r=>this.selection.has(r.id)).forEach(r=>r.enabled=false);this.save();draw();}),
             this.btn('移到条件规则',()=>this.wordsToRules(g))));
         const pasteButton=this.btn('粘贴到此类',()=>{
             if(!this.clipboard)throw new Error('请先复制或剪切词条。');const pending=this.clipboard,plan=planPaste(g,pending.rules),snapshot=JSON.stringify(g.rules);
@@ -353,11 +387,38 @@ export class Manager{
                 if(pending!==this.clipboard||snapshot!==JSON.stringify(g.rules))throw new Error('词库已变化，请重新打开粘贴预览。');
                 const result=pasteTransfer(this.s,g.id,pending,policy.value);if(pending.mode==='cut')this.clipboard=result.remaining.length?{...pending,rules:result.remaining}:null;
                 this.save();this.render();
-            }),this.btn('取消',()=>paste.replaceChildren())));
+            },{class:'wr-button menu_button wr-primary'}),this.btn('取消',()=>paste.replaceChildren(),{class:'wr-button menu_button wr-ghost'})));
         },{hidden:!this.clipboard||!!this.clipboard.type});
+
+        // 智能输入条：单条回车直录，粘贴多行或点图标自动展开批量确认态
         const draft=this.wordDrafts.get(g.id)??{from:'',to:''};this.wordDrafts.set(g.id,draft);
-        const from=this.field(draft.from??'','替换前的词',v=>draft.from=v,{maxLength:2000,placeholder:'输入原词'}),to=this.field(draft.to??'','替换后的词（留空删除）',v=>draft.to=v,{maxLength:10000,placeholder:'留空删除'});
-        const add=node('form',{class:'wr-add-inline','aria-label':'添加词条',onsubmit:this.safe(e=>{
+        const from=this.field(draft.from??'','替换前的词',v=>draft.from=v,{maxLength:2000,placeholder:'输入原词（粘贴多行自动批量）'});
+        const to=this.field(draft.to??'','替换后的词（留空删除）',v=>draft.to=v,{maxLength:10000,placeholder:'替换为（留空即删除）'});
+        const batchCount=node('span',{class:'wr-batch-count'},'');
+        const batchText=this.area('','每行一条：\n单车=自行车\n【待删】=',v=>{
+            const parsed=parseBatch(v);batchCount.textContent=parsed.length?`已识别 ${parsed.length} 条词条`:'';
+        },5);
+        const batchBox=node('div',{hidden:true},
+            node('div',{class:'wr-batch-mode-head'},node('strong',{},'批量添加词条'),node('small',{},'每行一条，支持 = 或 -> 分隔，留空即删除'),this.btn('返回单条',()=>exitBatch(),{class:'wr-button menu_button wr-ghost'})),
+            batchText,
+            node('div',{class:'wr-batch-mode-foot'},batchCount,this.btn('确认批量添加',()=>{
+                const items=parseBatch(batchText.value);if(!items.length)throw new Error('请填写有效词条。');
+                const nextDraft=structuredClone(this.s),target=nextDraft.groups.find(x=>x.id===g.id);
+                for(const r of items){const old=target.rules.find(x=>x.from===r.from);if(old)setReplacement(old,r.to);else target.rules.push(r);}
+                const index=this.s.groups.indexOf(g);syncGroups(nextDraft);this.app.settings=validateSettings(nextDraft);this.selected[this.tab]=this.app.settings.groups[index]?.id;
+                this.save(`已批量添加 ${items.length} 条`);this.render();
+            },{class:'wr-button menu_button wr-primary'})));
+        const enterBatch=(prefill='')=>{
+            addForm.hidden=true;batchBox.hidden=false;
+            if(prefill){batchText.value=prefill;const parsed=parseBatch(prefill);batchCount.textContent=parsed.length?`已识别 ${parsed.length} 条词条`:'';}
+            batchText.focus();
+        };
+        const exitBatch=()=>{batchBox.hidden=true;addForm.hidden=false;from.focus();};
+        from.addEventListener('paste',e=>{
+            const pasted=e.clipboardData?.getData('text')??'';
+            if(/[\r\n]/.test(pasted)){e.preventDefault();enterBatch(pasted);}
+        });
+        const addForm=node('form',{class:'wr-add-inline','aria-label':'添加词条',onsubmit:this.safe(e=>{
             e.preventDefault();if(!from.value.trim())throw new Error('请填写替换前的词。');
             const old=g.rules.find(r=>r.from===from.value);
             if(old)setReplacement(old,to.value);else{
@@ -365,20 +426,17 @@ export class Manager{
                 g.rules.push({id:uid(),from:from.value,to:to.value,enabled:true});
             }
             this.wordDrafts.delete(g.id);this.search='';this.page=wordRulePage(g,old??g.rules.at(-1),this.s);this.save(old?`已更新：${from.value}${old.enabled?'':'（该词条仍为停用）'}`:`已添加：${from.value}`);this.render();this.body.querySelector('.wr-add-inline input')?.focus();
-        })},this.label('原词',from),node('span',{class:'wr-add-arrow','aria-hidden':'true'},'→'),this.label('替换为',to),this.btn('添加',()=>{}, {type:'submit',class:'wr-button menu_button wr-primary'}));
-        this.trackEdit(add);
+        })},from,node('span',{class:'wr-add-arrow','aria-hidden':'true'},'→'),to,this.btn('添加',()=>{},{type:'submit',class:'wr-button menu_button wr-primary'}),this.btn('批量',()=>enterBatch(from.value?`${from.value}=${to.value}`:''),{class:'wr-button menu_button wr-ghost',title:'切换批量添加','aria-label':'切换批量添加'}));
+        this.trackEdit(addForm);
+        const smartAdd=node('section',{class:'wr-smart-add','aria-label':'新增词条'},addForm,batchBox);
+
         const viewTools=node('div',{class:'wr-view-tools'},
             node('label',{class:'wr-inline-field'},node('span',{},'每页'),this.select(String(wordPageSize(this.s)),'每页词条数',{'10':'10 条','15':'15 条'},value=>{this.s.wordPageSize=Number(value);this.page=0;this.save('已更新每页数量');this.render();})),
             node('label',{class:'wr-inline-field'},node('span',{},'排序'),this.select(this.s.wordOrder??'default','词条排序',WORD_ORDERS,value=>{this.s.wordOrder=value;this.page=0;this.save('已更新排列方式');this.render();})));
-        const listToolbar=node('div',{class:'wr-list-toolbar'},this.row(this.btn(this.selecting?'完成选择':'批量选择',()=>{this.selecting=!this.selecting;this.selection.clear();this.render();}),pasteButton),viewTools);
-        const addGroup=node('section',{class:'wr-function-group wr-input-group','aria-label':'新增词条'},add),collection=node('section',{class:'wr-function-group wr-collection-group','aria-label':'词条列表'},listToolbar,paste,list,pager,batch);
-        content.append(addGroup,collection);
-        const text=this.area('','每行一条：\n单车=自行车\n【待删】=',null);
-        addGroup.append(node('details',{class:'wr-advanced'},node('summary',{},'批量添加'),node('div',{class:'wr-input-actions'},text,this.btn('检查并添加',()=>{
-            const items=parseBatch(text.value);if(!items.length)throw new Error('请填写词条。');const draft=structuredClone(this.s),target=draft.groups.find(x=>x.id===g.id);
-            for(const r of items){const old=target.rules.find(x=>x.from===r.from);if(old)setReplacement(old,r.to);else target.rules.push(r);}
-            const index=this.s.groups.indexOf(g);syncGroups(draft);this.app.settings=validateSettings(draft);this.selected[this.tab]=this.app.settings.groups[index]?.id;this.save();this.render();
-        })),node('small',{},'每行使用 = 分隔原词和替换词，如：单车=自行车。')));draw();
+        const listToolbar=node('div',{class:'wr-list-toolbar'},this.row(this.btn(this.selecting?'完成选择':'批量选择',()=>{this.selecting=!this.selecting;this.selection.clear();this.render();},{class:`wr-button menu_button wr-ghost ${this.selecting?'wr-active-toggle':''}`}),pasteButton),viewTools);
+        const collection=node('section',{class:'wr-function-group wr-collection-group','aria-label':'词条列表'},listToolbar,paste,list,pager,batch);
+        content.append(smartAdd,collection);
+        draw();
     }
     wordsToRules(g){
         const rows=g.rules.filter(r=>this.selection.has(r.id));if(!rows.length)throw new Error('请先选择词条。');if(rows.some(r=>r.to!==''))throw new Error('请选择“删除文字”词条，替换词条可在词库继续编辑。');
@@ -594,27 +652,39 @@ export class Manager{
         }));
         const input=this.field('','补充需要保持原样的词或短语',null,{maxLength:2000,placeholder:'输入要保留的词或短语'}),list=node('div',{class:'wr-rule-list'});
         const draw=()=>{list.replaceChildren();for(const term of g.terms){
-            list.append(node('article',{class:'wr-word-card wr-protection-word','data-rule-id':term.id},...(this.selecting?[this.check('选择',this.selection.has(term.id),v=>{v?this.selection.add(term.id):this.selection.delete(term.id);bulk.update();})]:[]),
+            const selected=this.selecting&&this.selection.has(term.id);
+            const card=node('article',{class:`wr-word-card wr-protection-word ${term.enabled?'':'wr-rule-off'} ${selected?'wr-row-selected':''}`,'data-rule-id':term.id},...(this.selecting?[this.check('选择',this.selection.has(term.id),v=>{v?this.selection.add(term.id):this.selection.delete(term.id);card.classList.toggle('wr-row-selected',v);bulk.update();})]:[]),
                 this.btn(term.text,()=>this.inlinePrompt('编辑保护词','保护词',term.text,v=>{term.text=v;this.save();this.render();},2000),{class:'wr-button wr-word-copy'}),
-                this.switchControl('保护词',term.enabled,v=>{term.enabled=v;this.save();},{compact:true}),
-                this.menu(`更多操作 ${term.text}`,this.btn('复制到分类',()=>this.transferItem(g,term,false)),this.btn('移动到分类',()=>this.transferItem(g,term,true)),this.btn('删除',()=>{g.terms=g.terms.filter(t=>t!==term);this.save();draw();}))));
-        }if(!list.childElementCount)list.append(node('div',{class:'wr-empty'},'输入需要保持原样的词语。'));bulk.update();};
+                this.switchControl('保护词',term.enabled,v=>{term.enabled=v;this.save();draw();},{compact:true}),
+                this.menu(`更多操作 ${term.text}`,this.btn('复制到分类',()=>this.transferItem(g,term,false)),this.btn('移动到分类',()=>this.transferItem(g,term,true)),this.btn('删除',()=>{g.terms=g.terms.filter(t=>t!==term);this.save();draw();},{class:'wr-button menu_button wr-danger'})));
+            list.append(card);
+        }if(!list.childElementCount)list.append(node('div',{class:'wr-empty'},'暂无保护词，可在上方输入或粘贴多行批量添加。'));bulk.update();};
         const bulk=this.genericBatch(g,()=>g.terms,draw),addTerms=values=>{
             const clean=[...new Set(values.map(s=>s.trim()).filter(Boolean))];if(clean.some(s=>s.length>2000))throw new Error('每条保护词最多 2000 字。');
             const fresh=clean.filter(t=>!g.terms.some(x=>x.text===t));if(this.s.protectionGroups.reduce((n,g)=>n+g.terms.length,0)+fresh.length>5000)throw new Error('保护词数量已达到 5000。');
-            g.terms.push(...fresh.map(text=>({id:uid(),text,enabled:true})));this.save();draw();
-        },add=()=>{if(!input.value.trim())throw new Error('请填写保护词。');addTerms([input.value]);input.value='';input.focus();},bulkText=this.area('','每行一条保护词',null);
+            g.terms.push(...fresh.map(text=>({id:uid(),text,enabled:true})));this.save(fresh.length?`已添加 ${fresh.length} 条保护词`:'保护词已存在');draw();
+        },add=()=>{if(!input.value.trim())throw new Error('请填写保护词。');addTerms([input.value]);input.value='';input.focus();};
+        const bulkCount=node('span',{class:'wr-batch-count'},'');
+        const bulkText=this.area('','每行一条保护词',v=>{const n=v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).length;bulkCount.textContent=n?`已识别 ${n} 条`:'';},4);
+        const bulkBox=node('div',{hidden:true},
+            node('div',{class:'wr-batch-mode-head'},node('strong',{},'批量添加保护词'),node('small',{},'每行一条'),this.btn('返回单条',()=>exitBulk(),{class:'wr-button menu_button wr-ghost'})),
+            bulkText,
+            node('div',{class:'wr-batch-mode-foot'},bulkCount,this.btn('确认批量添加',()=>{addTerms(bulkText.value.split(/\r?\n/));bulkText.value='';bulkCount.textContent='';exitBulk();},{class:'wr-button menu_button wr-primary'})));
+        const singleRow=node('div',{class:'wr-add-inline-single'},input,this.btn('添加',add,{class:'wr-button menu_button wr-primary'}),this.btn('批量',()=>enterBulk(input.value),{class:'wr-button menu_button wr-ghost',title:'切换批量添加'}));
+        const enterBulk=(prefill='')=>{singleRow.hidden=true;bulkBox.hidden=false;if(prefill){bulkText.value=prefill;const n=prefill.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).length;bulkCount.textContent=n?`已识别 ${n} 条`:'';}bulkText.focus();};
+        const exitBulk=()=>{bulkBox.hidden=true;singleRow.hidden=false;input.focus();};
+        input.placeholder='输入要保留的词或短语（粘贴多行自动批量）';
         input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();this.safe(add)();}});
-        content.querySelector('.wr-category-group').append(node('div',{class:'wr-scope-row'},node('span',{},'生效范围'),range),targets);
-        content.append(node('section',{class:'wr-function-group wr-input-group','aria-label':'新增保护词'},node('div',{class:'wr-input-actions'},input,this.btn('添加',add,{class:'wr-button menu_button wr-primary'})),
-            node('details',{class:'wr-advanced'},node('summary',{},'批量添加保护词'),node('div',{class:'wr-input-actions'},bulkText,this.btn('添加',()=>{addTerms(bulkText.value.split(/\r?\n/));bulkText.value='';})))),node('section',{class:'wr-function-group wr-collection-group','aria-label':'保护词列表'},bulk.toggle,list,bulk.bar));draw();
+        input.addEventListener('paste',e=>{const pasted=e.clipboardData?.getData('text')??'';if(/[\r\n]/.test(pasted)){e.preventDefault();enterBulk(pasted);}});
+        content.querySelector('.wr-category-bar').append(node('div',{class:'wr-scope-row'},node('span',{},'生效范围'),range),targets);
+        content.append(node('section',{class:'wr-smart-add','aria-label':'新增保护词'},singleRow,bulkBox),node('section',{class:'wr-function-group wr-collection-group','aria-label':'保护词列表'},node('div',{class:'wr-list-toolbar'},bulk.toggle),list,bulk.bar));draw();
     }
 
     genericBatch(g,filtered,draw){
         const key=this.key()==='protectionGroups'?'terms':'rules',type=key==='terms'?'terms':'conditions',groupKey=this.key();
-        const info=node('span',{}),bar=node('div',{class:'wr-batch-bar',hidden:!this.selecting,'aria-label':'批量操作'});
+        const info=node('span',{class:'wr-batch-info'}),bar=node('div',{class:'wr-batch-bar',hidden:!this.selecting,'aria-label':'批量操作'});
         const update=()=>info.textContent=`已选 ${this.selection.size} 条${this.clipboard?.type===type?` · ${this.clipboard.mode==='cut'?'待移动':'已复制'} ${this.clipboard.rules.length} 条`:''}`;
-        const capture=mode=>{const rows=g[key].filter(r=>this.selection.has(r.id));if(!rows.length)throw new Error('请先选择条目。');this.clipboard={type,mode,sourceId:g.id,sourceName:g.name,rules:structuredClone(rows),defaultAction:g.defaultAction};this.notice('已放入插件剪贴板，切换分类后粘贴。');this.render();};
+        const capture=mode=>{const rows=g[key].filter(r=>this.selection.has(r.id));if(!rows.length)throw new Error('请先选择条目。');this.clipboard={type,mode,sourceId:g.id,sourceName:g.name,rules:structuredClone(rows),defaultAction:g.defaultAction};this.flash('已放入剪贴板，切换分类后粘贴');this.render();};
         const paste=()=>{
             const transfer=this.clipboard;if(transfer?.type!==type)throw new Error('请先复制当前类型的条目。');
             const source=this.s[groupKey].find(x=>x.id===transfer.sourceId);if(transfer.mode==='cut'){
@@ -627,9 +697,16 @@ export class Manager{
             g[key].push(...staged);if(transfer.mode==='cut'){const ids=new Set(transfer.rules.map(r=>r.id));source[key]=source[key].filter(r=>!ids.has(r.id));this.clipboard=null;}
             this.save();this.render();
         };
-        const toggle=this.row(this.btn(this.selecting?'完成选择':'批量选择',()=>{this.selecting=!this.selecting;this.selection.clear();this.render();}),this.btn('粘贴到此类',paste,{hidden:this.clipboard?.type!==type}));
-        bar.append(info,this.row(this.btn('全选结果',()=>{filtered().forEach(r=>this.selection.add(r.id));draw();}),this.btn('清空选择',()=>{this.selection.clear();draw();}),this.btn('复制',()=>capture('copy')),this.btn('剪切',()=>capture('cut')),
-            this.btn('启用所选',()=>{g[key].filter(r=>this.selection.has(r.id)).forEach(r=>r.enabled=true);this.save();draw();}),this.btn('停用所选',()=>{g[key].filter(r=>this.selection.has(r.id)).forEach(r=>r.enabled=false);this.save();draw();})));
+        const toggle=this.row(this.btn(this.selecting?'完成选择':'批量选择',()=>{this.selecting=!this.selecting;this.selection.clear();this.render();},{class:`wr-button menu_button wr-ghost ${this.selecting?'wr-active-toggle':''}`}),this.btn('粘贴到此类',paste,{hidden:this.clipboard?.type!==type}));
+        bar.append(info,node('div',{class:'wr-batch-actions'},
+            this.btn('全选',()=>{filtered().forEach(r=>this.selection.add(r.id));draw();}),
+            this.btn('清空',()=>{this.selection.clear();draw();}),
+            node('span',{class:'wr-batch-divider','aria-hidden':'true'}),
+            this.btn('复制',()=>capture('copy')),
+            this.btn('剪切',()=>capture('cut')),
+            node('span',{class:'wr-batch-divider','aria-hidden':'true'}),
+            this.btn('启用',()=>{g[key].filter(r=>this.selection.has(r.id)).forEach(r=>r.enabled=true);this.save();draw();}),
+            this.btn('停用',()=>{g[key].filter(r=>this.selection.has(r.id)).forEach(r=>r.enabled=false);this.save();draw();})));
         update();return {toggle,bar,update};
     }
     contextKeepEditor(r,preview){
@@ -665,11 +742,12 @@ export class Manager{
             inspector.update(input.value,result);
         };
         marked.addEventListener('mouseup',()=>{const selection=window.getSelection();if(selection?.anchorNode&&marked.contains(selection.anchorNode)){protection.value=selection.toString().trim();}});
+        state.className='wr-test-stat';
         body.classList.add('wr-test-page');
-        body.append(this.row(mode,this.btn('载入最近 AI 回复',()=>{
+        body.append(node('div',{class:'wr-test-toolbar'},this.row(mode,this.btn('载入最近 AI 回复',()=>{
             const m=this.app.context().chat.findLast(m=>!m.is_user&&!m.is_system&&typeof m.mes==='string');if(!m)throw new Error('当前聊天暂无 AI 回复。');
             input.value=typeof m.extra?.display_text==='string'?m.extra.display_text:m.mes;this.testInput=input.value;draw();
-        })),state,this.label('测试原文',input),node('div',{class:'wr-comparison'},this.label('原文中的命中位置',marked),this.label('处理结果',output)),inspector.element,
+        })),state),this.label('测试原文',input),node('div',{class:'wr-comparison'},this.label('原文中的命中位置',marked),this.label('处理结果',output)),inspector.element,
             node('section',{class:'wr-import-card'},node('h4',{},'将文字加入保护词'),node('div',{class:'wr-input-actions'},protection,this.btn('加入保护',()=>{
                 const text=protection.value.trim();if(!text)throw new Error('请填写需要保留的文字。');
                 let g=this.s.protectionGroups.find(g=>g.targets.includes('all'));if(!g){g={id:uid(),name:'全局保护',enabled:true,targets:['all'],terms:[]};this.s.protectionGroups.push(g);}
