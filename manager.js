@@ -25,6 +25,7 @@ export class Manager{
         this.dialog=node('dialog',{id:'wr-manager',class:'wr-dialog','aria-label':'词汇快捷替换'});this.pane=node('div',{class:'wr-shell'});this.dialog.append(this.pane);document.body.append(this.dialog);
         this.dialog.addEventListener('click',e=>{this.pane.querySelectorAll('.wr-item-menu[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false;});});
         this.dialog.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const menu=this.pane.querySelector('.wr-item-menu[open]');if(menu){e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector('summary').focus();}});
+        this.dialog.addEventListener('scroll',e=>{this.pane.querySelectorAll('.wr-item-menu[open]').forEach(menu=>{if(!menu.lastChild.contains(e.target))menu.open=false;});},true);
         this.dialog.addEventListener('cancel',e=>{e.preventDefault();const menu=this.pane.querySelector('.wr-item-menu[open]');if(menu)menu.open=false;else this.closeDialog();});
     }
     get s(){return this.app.settings;}
@@ -32,12 +33,17 @@ export class Manager{
     safe(fn){return async(...args)=>{try{await fn(...args);}catch(e){this.notice(e.message,true);this.app.report(e);}};}
     btn(text,fn,attrs={}){return node('button',{type:'button',class:'wr-button menu_button',onclick:this.safe(fn),...attrs},text);}
     menu(label,...actions){
-        const menu=node('details',{class:'wr-item-menu'},node('summary',{'aria-label':label},label==='管理'?'管理':'•••'),node('div',{class:'wr-menu-items'},...actions));
-        menu.addEventListener('toggle',()=>{if(!menu.open)return;
+        const menu=node('details',{class:'wr-item-menu'},node('summary',{'aria-label':label,title:label},label==='管理'?'管理':node('span',{class:'wr-more-dots','aria-hidden':'true'},node('i'),node('i'),node('i'))),node('div',{class:'wr-menu-items'},...actions));
+        const place=()=>{if(!menu.open)return;
             this.pane.querySelectorAll('.wr-item-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
-            const rect=menu.getBoundingClientRect(),bottom=this.body.getBoundingClientRect().bottom,height=menu.lastChild.scrollHeight;
-            menu.dataset.up=String(rect.bottom+height>bottom&&rect.top-height>this.body.getBoundingClientRect().top);
-        });return menu;
+            const rect=menu.firstChild.getBoundingClientRect(),bounds=this.dialog.getBoundingClientRect(),panel=menu.lastChild;
+            const height=panel.getBoundingClientRect().height,width=panel.getBoundingClientRect().width;
+            const left=Math.max(bounds.left+8,Math.min(rect.right-width,bounds.right-width-8));
+            const below=rect.bottom+4,above=rect.top-height-4;
+            panel.style.left=left+'px';panel.style.top=Math.max(bounds.top+8,Math.min(below+height>bounds.bottom-8?above:below,bounds.bottom-height-8))+'px';
+        };
+        menu.firstChild.addEventListener('click',e=>{e.preventDefault();menu.open=!menu.open;if(menu.open)place();});
+        menu.addEventListener('toggle',place);return menu;
     }
     field(value,label,fn,attrs={}){return node('input',{type:'text',class:'text_pole',value,placeholder:label,'aria-label':label,oninput:this.safe(e=>fn?.(e.target.value)),...attrs});}
     area(value,label,fn,rows=5){return node('textarea',{class:'text_pole',value,rows,placeholder:label,'aria-label':label,oninput:this.safe(e=>fn?.(e.target.value))});}
@@ -302,36 +308,33 @@ export class Manager{
         const g=isBuiltin?null:this.current();
         if(!isBuiltin&&g)this.selected[this.tab]=g.id;
         const headTitle=this.tab==='条件规则'?'我的规则':this.tab==='保护词'?'保护分组':'分类';
-        const sidebar=node('aside',{class:'wr-sidebar'},node('div',{class:'wr-sidebar-head'},node('b',{},headTitle),this.btn('＋',()=>this.newGroup(),{'aria-label':'新建分类'})));
-        for(const item of groups){const state=this.categoryState(item);
+        const sidebar=node('aside',{class:'wr-sidebar','aria-label':headTitle},node('div',{class:'wr-sidebar-head'},node('b',{},headTitle),this.btn('＋',()=>this.newGroup(),{'aria-label':'新建分类'}))),categoryList=node('div',{class:'wr-category-list'});
+        const content=node('section',{class:'wr-content'});sidebar.append(categoryList);
+        const editCategory=item=>{const before=this.body;this.choose(item.id);if(this.body!==before)this.categorySettings(item,this.body.querySelector('.wr-content'));};
+        for(const item of groups){const state=this.categoryState(item),index=this.s[this.key()].indexOf(item);
             const btn=this.btn('',()=>this.choose(item.id),{'aria-current':item===g?'true':'false',class:'wr-button menu_button wr-category-name'});
             btn.append(node('span',{},item.name),node('small',{'data-state-for':item.id},`${state.active}/${state.total}`));
-            sidebar.append(node('div',{class:`wr-group ${item===g?'wr-selected':''}`},this.categoryCheck(item,`切换分类启停 ${item.name}`,true),btn));
+            const actions=this.menu(`分类操作 ${item.name}`,this.btn('编辑分类',()=>editCategory(item)),
+                this.btn('上移',()=>{if(this.confirmLeave())this.moveGroup(item,-1);},{disabled:index===0}),this.btn('下移',()=>{if(this.confirmLeave())this.moveGroup(item,1);},{disabled:index===this.s[this.key()].length-1}),
+                this.btn('导出分类',()=>this.exportCategory(item)),this.btn('删除分类',()=>{if(this.confirmLeave())this.deleteCategory(item);},{class:'wr-button menu_button wr-danger'}));
+            categoryList.append(node('div',{class:`wr-group ${item===g?'wr-selected':''}`},this.categoryCheck(item,`切换分类启停 ${item.name}`,true),btn,actions));
         }
         const builtinEntries=this.tab==='条件规则'?presetEntries(this.s,'context'):[];
         if(this.tab==='条件规则'){
             const bState=groupState({rules:builtinEntries.map(e=>e.rule)});
             const bSwitch=this.switchControl('',bState.checked,v=>{for(const {rule}of builtinEntries)rule.enabled=v;this.save();this.render();},{compact:true});
-            bSwitch.setState(bState.checked,bState.mixed);
-            bSwitch.querySelector('input').setAttribute('aria-label','切换全部内置智能清理');
+            bSwitch.setState(bState.checked,bState.mixed);bSwitch.querySelector('input').setAttribute('aria-label','切换全部内置智能清理');
             const bBtn=this.btn('',()=>this.choose('__builtin__'),{'aria-current':isBuiltin?'true':'false',class:'wr-button menu_button wr-category-name'});
             bBtn.append(node('span',{},'内置智能清理'),node('small',{},`${bState.active}/${bState.total}`));
-            sidebar.append(node('div',{class:'wr-sidebar-section-label'},'内置功能'),node('div',{class:`wr-group ${isBuiltin?'wr-selected':''}`},bSwitch,bBtn));
+            categoryList.append(node('div',{class:`wr-group ${isBuiltin?'wr-selected':''}`},bSwitch,bBtn,this.menu('内置清理操作',this.btn('添加内置规则',()=>this.addPreset('context')))));
         }
-        const content=node('section',{class:'wr-content'});this.body.append(node('div',{class:'wr-layout'},sidebar,content));
-        const pickerOptions={...Object.fromEntries(groups.map(item=>[item.id,item.name])),...(this.tab==='条件规则'?{'__builtin__':'内置智能清理'}:{}),'__new':'＋ 新建分类…'};
-        const picker=this.select(isBuiltin?'__builtin__':g?.id??'','选择分类',pickerOptions,id=>{if(id==='__new'){picker.value=isBuiltin?'__builtin__':g?.id??'';this.newGroup();}else this.choose(id);});
-        picker.classList.add('wr-category-select');
+        this.body.append(node('div',{class:'wr-layout'},sidebar,content));
+        requestAnimationFrame(()=>{if(!categoryList.isConnected||categoryList.scrollWidth<=categoryList.clientWidth)return;const selected=categoryList.querySelector('.wr-selected');if(selected){const rect=selected.getBoundingClientRect(),bounds=categoryList.getBoundingClientRect();if(rect.left<bounds.left||rect.right>bounds.right)categoryList.scrollLeft+=rect.left-bounds.left;}});
         if(isBuiltin){
-            this.renderBuiltinRules(content,picker,builtinEntries);
+            this.renderBuiltinRules(content,builtinEntries);
             return;
         }
         if(!g){const input=this.field('','新分类名称',null);content.append(node('form',{class:'wr-empty',onsubmit:this.safe(e=>{e.preventDefault();this.newGroup(input.value);})},node('p',{},'还没有分类。'),node('div',{class:'wr-input-actions'},input,this.btn('新建分类',()=>{},{type:'submit'}))));return;}
-        const state=this.categoryState(g);
-        const heading=node('div',{class:'wr-category-heading'},node('h4',{},g.name),node('small',{'data-state-for':g.id},`${state.active}/${state.total}`));
-        const controls=this.btn('分类设置',()=>this.categorySettings(g,content),{class:'wr-button menu_button wr-ghost'});
-        const toolbar=node('div',{class:'wr-category-toolbar'},heading,picker,node('div',{class:'wr-category-toolbar-right'},this.categoryCheck(g,'启用整个分类'),controls));
-        content.append(node('section',{class:'wr-category-bar','aria-label':'分类操作'},toolbar));
         this.updateStates=()=>{
             for(const category of groups){const state=this.categoryState(category);
                 this.pane.querySelectorAll('[data-state-for]').forEach(e=>{if(e.dataset.stateFor===category.id)e.textContent=`${state.active}/${state.total}`;});
@@ -343,11 +346,7 @@ export class Manager{
         if(this.tab==='保护词')this.renderProtection(content,g);
         if(this.draft&&this.draft.groupId===g.id)this.renderRuleEditor(content,g);
     }
-    renderBuiltinRules(content,picker,entries){
-        const bState=groupState({rules:entries.map(e=>e.rule)});
-        const heading=node('div',{class:'wr-category-heading'},node('h4',{},'内置智能清理'),node('small',{},`${bState.active}/${bState.total}`));
-        const toolbar=node('div',{class:'wr-category-toolbar'},heading,picker,node('div',{class:'wr-category-toolbar-right'},this.presetCheck('context',false),this.btn('添加内置规则',()=>this.addPreset('context'),{class:'wr-button menu_button wr-ghost'})));
-        content.append(node('section',{class:'wr-category-bar','aria-label':'内置智能清理操作'},toolbar,node('small',{class:'wr-builtin-intro'},'针对常见侮辱性表达与脏话进行语境兜底清理，自动避开正常亲属称谓与日常熟语。')));
+    renderBuiltinRules(content,entries){
         if(this.draft){const g=this.draft.group??this.s.ruleGroups.find(x=>x.id===this.draft.groupId);if(g)this.renderRuleEditor(content,g);}
         const list=node('div',{class:'wr-template-list wr-function-group','aria-label':'内置智能清理规则列表'});content.append(list);
         for(const {group,rule:r}of entries){
@@ -357,7 +356,7 @@ export class Manager{
                 this.row(this.ruleCheck(title,r.enabled,value=>{r.enabled=value;this.save();this.render();}),this.btn('编辑',()=>this.startRule(group,r.kind,r),{'aria-label':'编辑规则'}),menu),this.ruleContent(r,group));
             list.append(card);
         }
-        if(!entries.length)list.append(node('div',{class:'wr-empty'},'暂无内置清理规则，可在右上角点击「添加内置规则」恢复。'));
+        if(!entries.length)list.append(node('div',{class:'wr-empty'},'暂无内置清理规则，可从分类旁的操作菜单添加。'));
     }
     categorySettings(g,content){
         const existing=content.querySelector('.wr-category-config');if(existing){existing.remove();return;}
@@ -365,18 +364,20 @@ export class Manager{
         const name=this.field(g.name,'分类名称',null,{maxLength:100});
         panel.append(node('div',{class:'wr-input-actions'},this.label('名称',name),this.btn('保存名称',()=>{if(!name.value.trim())throw new Error('请填写分类名称。');g.name=name.value.trim();this.save();this.render();})),node('div',{class:'wr-maintenance-actions'},
             this.btn('↑ 上移',()=>this.moveGroup(g,-1),{disabled:index===0,'aria-label':'上移当前分类'}),this.btn('↓ 下移',()=>this.moveGroup(g,1),{disabled:index===groups.length-1,'aria-label':'下移当前分类'}),
-            this.btn('导出此分类',()=>{const s=structuredClone(this.s);s.groups=this.key()==='groups'?[structuredClone(g)]:[];s.ruleGroups=this.key()==='ruleGroups'?[structuredClone(g)]:[];s.protectionGroups=this.key()==='protectionGroups'?[structuredClone(g)]:[];
+            this.btn('导出此分类',()=>this.exportCategory(g)),
+            this.btn('删除分类',()=>this.deleteCategory(g),{class:'wr-button menu_button wr-danger'})));
+        if(this.tab==='条件规则'&&g.rules.some(r=>r.inheritAction))panel.append(this.label('分类默认删除范围',this.select(g.defaultAction,'分类默认删除范围',{word:ACTIONS.word,clause:ACTIONS.clause,sentence:ACTIONS.sentence},v=>{g.defaultAction=v;this.save();this.render();}),`${g.rules.filter(r=>r.inheritAction).length} 条规则沿用此设置`));
+        this.trackEdit(panel);panel.append(node('div',{class:'wr-form-actions'},this.btn('收起设置',()=>panel.remove())));content.prepend(panel);panel.scrollIntoView({block:'nearest'});
+    }
+    exportCategory(g){const s=structuredClone(this.s);s.groups=this.key()==='groups'?[structuredClone(g)]:[];s.ruleGroups=this.key()==='ruleGroups'?[structuredClone(g)]:[];s.protectionGroups=this.key()==='protectionGroups'?[structuredClone(g)]:[];
                 // Include selected protection targets so the backup remains self-contained.
                 if(this.key()==='protectionGroups'&&!g.targets.includes('all')){s.groups=this.s.groups.filter(x=>g.targets.includes(x.id));s.ruleGroups=this.s.ruleGroups.filter(x=>g.targets.includes(x.id));}
-                s.exceptions=[];s.sentenceRules=[];s.contextual=false;download(`${g.name}.json`,s);}),
-            this.btn('删除分类',()=>{
+                s.exceptions=[];s.sentenceRules=[];s.contextual=false;download(`${g.name}.json`,s);}
+    deleteCategory(g){
                 const key=this.key(),dependents=categoryDependents(this.s,key,g.id),names=dependents.map(p=>`「${p.name}」`).join('、');
                 const message=`删除「${g.name}」及其中 ${this.items(g).length} 条内容？`+(dependents.length?`\n\n保护词分类 ${names} 将失去唯一关联，删除后改为全局生效，保留其中的保护词。`:'');
                 if(!confirm(message))return;
                 removeCategory(this.s,key,g.id);this.selected[this.tab]=undefined;this.save(dependents.length?'分类已删除，关联保护词已改为全局':'分类已删除');this.render();
-            },{class:'wr-button menu_button wr-danger'})));
-        if(this.tab==='条件规则'&&g.rules.some(r=>r.inheritAction))panel.append(this.label('分类默认删除范围',this.select(g.defaultAction,'分类默认删除范围',{word:ACTIONS.word,clause:ACTIONS.clause,sentence:ACTIONS.sentence},v=>{g.defaultAction=v;this.save();this.render();}),`${g.rules.filter(r=>r.inheritAction).length} 条规则沿用此设置`));
-        this.trackEdit(panel);panel.append(node('div',{class:'wr-form-actions'},this.btn('收起设置',()=>panel.remove())));(content.querySelector('.wr-category-bar')??content).append(panel);
     }
     moveGroup(g,direction){const groups=this.s[this.key()],i=groups.indexOf(g),j=i+direction;if(j<0||j>=groups.length)return;[groups[i],groups[j]]=[groups[j],groups[i]];this.save();this.render();}
     editWord(g,r=null,prefill=''){
